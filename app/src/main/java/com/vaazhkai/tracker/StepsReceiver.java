@@ -10,6 +10,7 @@ public class StepsReceiver extends BroadcastReceiver {
     public void onReceive(Context context, Intent intent) {
         final PendingResult pr = goAsync();
         final Context app = context.getApplicationContext();
-        Steps.readOnce(app, () -> { Steps.scheduleMidnight(app); pr.finish(); });
+        final boolean periodic = "periodic".equals(intent.getAction());
+        Steps.readOnce(app, () -> { if (!periodic) Steps.scheduleMidnight(app); pr.finish(); });
     }
 }

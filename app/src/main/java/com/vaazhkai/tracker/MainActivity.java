@@ -153,7 +153,10 @@ public class MainActivity extends Activity {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (web != null) web.evaluateJavascript("window.__notifChanged && window.__notifChanged()", null);
         if (requestCode == 7) {
-            if (Steps.allowed(this)) Steps.scheduleMidnight(this);
+            if (Steps.allowed(this)) {
+                Steps.scheduleMidnight(this);
+                Steps.startLive(this, () -> runJs("window.__steps && window.__steps(" + Steps.todaySteps(this) + "," + Steps.prevJson(this) + ")"));
+            }
             if (web != null) web.evaluateJavascript("window.__stepsChanged && window.__stepsChanged()", null);
         }
         if (requestCode == 2 || requestCode == 3) {
@@ -168,6 +171,13 @@ public class MainActivity extends Activity {
         // Back from Settings: the location permission may have changed.
         if (web != null) web.evaluateJavascript("window.__locChanged && window.__locChanged()", null);
         if (web != null) web.evaluateJavascript("window.__stepsChanged && window.__stepsChanged()", null);
+        Steps.startLive(this, () -> runJs("window.__steps && window.__steps(" + Steps.todaySteps(this) + "," + Steps.prevJson(this) + ")"));
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        Steps.stopLive(this);
     }
 
     @Override

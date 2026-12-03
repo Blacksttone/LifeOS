@@ -1182,7 +1182,7 @@ function renderTaskPage(id, t){
     <div class="card acard">
       <div class="between"><b class="mid">☑️ Tasks inside</b><span class="chip">${sd}/${subs.length}</span></div>
       ${subs.length ? bar(sd/subs.length*100, sd===subs.length ? "good" : "") : ""}
-      <ul class="list" style="border:0;border-radius:0">${subs.map((x,i) => `<li class="${x.d?"done":""}">
+      <ul class="list" style="border:0;border-radius:0">${subsOrder(subs).map(([x,i]) => `<li class="${x.d?"done":""}">
           <button class="check" data-act="sub" data-id="${id}" data-i="${i}" aria-pressed="${x.d}" aria-label="Mark ${esc(x.t)} ${x.d?"not done":"done"}">${CHECK}</button>
           <div class="main"><span class="title">${esc(x.t)}</span></div>
           <button class="del" data-act="tp-sub-del" data-id="${id}" data-i="${i}" aria-label="Remove ${esc(x.t)}">✕</button></li>`).join("")}</ul>
@@ -1423,11 +1423,13 @@ function addSubRow(p){
   const el = document.getElementById(`${p}-sd-${r.length-1}`); if (el) el.focus();
 }
 const readSubs = (p, old) => subDraft(p).map(x => ({t: x.t.trim().slice(0, 140), d: !!x.d})).filter(x => x.t).slice(0, 50);
+/* Pending sub-tasks first, completed ones move to the bottom (keeping their real index). */
+const subsOrder = subs => subs.map((x,i) => [x,i]).sort((a,b) => (a[0].d - b[0].d) || (a[1] - b[1]));
 function subsBlock(id, t){
   const subs = t.subs || [];
   if (!subs.length && !t.note) return "";
   return `${t.note ? `<div class="tnote">📝 ${esc(t.note)}</div>` : ""}
-    ${subs.length ? `<div class="subs">${subs.map((x,i) => `<button type="button" class="${x.d?"on":""}" data-act="sub" data-id="${id}" data-i="${i}" aria-pressed="${x.d}"><span class="bx">${x.d?"✓":""}</span><span>${esc(x.t)}</span></button>`).join("")}</div>` : ""}`;
+    ${subs.length ? `<div class="subs">${subsOrder(subs).map(([x,i]) => `<button type="button" class="${x.d?"on":""}" data-act="sub" data-id="${id}" data-i="${i}" aria-pressed="${x.d}"><span class="bx">${x.d?"✓":""}</span><span>${esc(x.t)}</span></button>`).join("")}</div>` : ""}`;
 }
 function todoRow(id, t){
   const ts = new Date(t.done && t.doneAt ? t.doneAt : (t.created||Date.now()));
@@ -1951,7 +1953,8 @@ window.__steps = (n, prev) => {
   const k = dayKey(new Date());
   if (prev && prev.day && prev.day !== k && prev.steps > (Number(healthDay(prev.day).steps)||0)) { const cur = healthDay(prev.day); state.items.set("h-"+prev.day, {...cur, steps: prev.steps, stepsAuto:true, kind:"health", date:prev.day}); persist(); }
   const cur = Number(healthDay(k).steps)||0;
-  if (n > cur) setHealth(k, {steps:n, stepsAuto:true}); else if (state.tab==="health" || state.tab==="home") render();
+  if (n > cur) setHealth(k, {steps:n, stepsAuto:true});
+  else if (state.tab==="health" && !state.stepsShown){ state.stepsShown = true; render(); }
 };
 window.__stepsChanged = () => { if (stepsStatus()==="on") readSteps(); if (state.tab==="health") render(); };
 function stepMath(steps){
@@ -1973,9 +1976,12 @@ function stepsCard(h, s){
       <div><b>${m.km.toFixed(2)}</b><span class="tiny muted">km walked</span></div>
       <div><b>${Math.round(m.kcal)}</b><span class="tiny muted">kcal burned</span></div>
       <div><b>${m.mins}</b><span class="tiny muted">active min</span></div></div>
-    ${st==="on" ? `<span class="tiny muted">📱 Counted by your phone. Keep the phone with you; it updates when you open LifeOS.</span>`
+    ${st==="on" ? (() => { let inf = {}; try { inf = JSON.parse(bridge.stepsInfo ? bridge.stepsInfo() : "{}"); } catch(e){}
+        const at = inf.lastAt ? new Date(inf.lastAt) : null;
+        return at ? `<span class="tiny muted">📱 Counted by your phone's step sensor · last update ${at.getHours()}:${String(at.getMinutes()).padStart(2,"0")}${dayKey(at)!==dayKey(new Date()) ? ` (${at.getDate()} ${MON[at.getMonth()]})` : ""}. Counting started when you turned it on, so steps before that aren't included.</span>`
+          : `<span class="tiny muted">⏳ Waiting for the step sensor. Walk 20–30 steps with LifeOS open, then tap Refresh.</span>`; })()
       : st==="off" ? `<div class="notice"><span class="small">Let LifeOS count your steps automatically with the phone's step sensor.</span><button class="btn" data-act="steps-on">Turn on</button></div>`
-      : ""}
+      : `<span class="tiny muted">This phone has no step sensor, so enter steps yourself (from your watch or fitness app).</span>`}
     ${st!=="on" ? `<label class="flabel" for="hm-steps">Enter steps<input class="field" id="hm-steps" data-h="steps" inputmode="numeric" placeholder="0" value="${h.steps??""}"></label>` : ""}
     <span class="tiny muted">${Number(s.heightCm) ? `Using your height ${s.heightCm} cm${Number(s.weightKg) ? ` and weight ${s.weightKg} kg` : ""}.` : "Add your height and weight in Daily goals below for exact km and kcal."}</span>
   </div>`;

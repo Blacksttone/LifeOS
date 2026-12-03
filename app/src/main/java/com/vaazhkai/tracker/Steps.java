@@ -55,7 +55,7 @@ final class Steps {
             base = day.isEmpty() || early ? raw : last;
             e.putString("day", now);
         }
-        e.putFloat("base", base).putFloat("last", raw).apply();
+        e.putFloat("base", base).putFloat("last", raw).putLong("lastAt", System.currentTimeMillis()).apply();
     }
 
     /** Steps counted today so far (from the last reading). */
@@ -89,13 +89,62 @@ final class Steps {
             @Override public void onSensorChanged(SensorEvent ev) { onReading(app, ev.values[0]); h.post(finish); }
             @Override public void onAccuracyChanged(Sensor sensor, int accuracy) {}
         };
-        try { sm.registerListener(ref[0], s, SensorManager.SENSOR_DELAY_NORMAL); } catch (Exception e) { h.post(finish); return; }
-        h.postDelayed(finish, 4000);
+        try {
+            sm.registerListener(ref[0], s, SensorManager.SENSOR_DELAY_NORMAL, 0);
+            // Some phones batch step events in hardware: ask for them now.
+            sm.flush(ref[0]);
+        } catch (Exception e) { h.post(finish); return; }
+        h.postDelayed(finish, 8000);
+    }
+
+    /** What the app knows, for the Health screen. */
+    static String infoJson(Context c) {
+        SharedPreferences p = prefs(c);
+        return "{\"lastAt\":" + p.getLong("lastAt", 0) + ",\"sensor\":" + supported(c) + ",\"allowed\":" + allowed(c) + "}";
+    }
+
+    private static SensorEventListener live;
+
+    /** While the app is open: count live and report each change. */
+    static void startLive(Context c, Runnable onChange) {
+        stopLive(c);
+        final Context app = c.getApplicationContext();
+        SensorManager sm = (SensorManager) app.getSystemService(Context.SENSOR_SERVICE);
+        Sensor s = sm == null ? null : sm.getDefaultSensor(Sensor.TYPE_STEP_COUNTER);
+        if (s == null || !allowed(app)) return;
+        final long[] lastPost = {0};
+        live = new SensorEventListener() {
+            @Override public void onSensorChanged(SensorEvent ev) {
+                onReading(app, ev.values[0]);
+                long now = System.currentTimeMillis();
+                if (now - lastPost[0] > 1500) { lastPost[0] = now; onChange.run(); }
+            }
+            @Override public void onAccuracyChanged(Sensor sensor, int accuracy) {}
+        };
+        try { sm.registerListener(live, s, SensorManager.SENSOR_DELAY_UI, 0); sm.flush(live); } catch (Exception ignored) {}
+    }
+
+    static void stopLive(Context c) {
+        if (live == null) return;
+        SensorManager sm = (SensorManager) c.getApplicationContext().getSystemService(Context.SENSOR_SERVICE);
+        try { if (sm != null) sm.unregisterListener(live); } catch (Exception ignored) {}
+        live = null;
+    }
+
+    /** Read every half hour so the count stays close even when the app is closed. */
+    static void schedulePeriodic(Context c) {
+        if (!supported(c)) return;
+        AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
+        if (am == null) return;
+        PendingIntent pi = PendingIntent.getBroadcast(c, 7702, new Intent(c, StepsReceiver.class).setAction("periodic"),
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        try { am.setInexactRepeating(AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + AlarmManager.INTERVAL_HALF_HOUR, AlarmManager.INTERVAL_HALF_HOUR, pi); } catch (Exception ignored) {}
     }
 
     /** A daily wake-up just after midnight to take the day's starting reading. */
     static void scheduleMidnight(Context c) {
         if (!supported(c)) return;
+        schedulePeriodic(c);
         AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
         if (am == null) return;
         Calendar cal = Calendar.getInstance();

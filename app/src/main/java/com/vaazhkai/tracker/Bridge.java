@@ -208,6 +208,9 @@ public class Bridge {
     }
 
     @JavascriptInterface
+    public String stepsInfo() { return Steps.infoJson(activity); }
+
+    @JavascriptInterface
     public void requestSteps() {
         activity.runOnUiThread(() -> {
             if (android.os.Build.VERSION.SDK_INT >= 29) activity.requestPermissions(new String[]{android.Manifest.permission.ACTIVITY_RECOGNITION}, 7);
