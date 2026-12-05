@@ -413,14 +413,39 @@ const LOCAL_KEY = "vt-items-v1";
 const state = { items:new Map(), now:new Date(), tab:"home", plan:"daily", money:"spend", more:"journal", goals:"map",
   txType:"expense", month:null, jdate:null, jdraft:null, jsaved:false, hmetric:"water", liabMode:false,
   area:null, goalMode:"money", goalArea:"wealth", planArea:null, update:null, checking:false };
-try { const v = JSON.parse(localStorage.getItem("lifeos-view")||"{}"); for (const k of ["tab","plan","money","more","goals"]) if (typeof v[k]==="string") state[k] = v[k]; } catch(e){}
+try { const v = JSON.parse(localStorage.getItem("lifeos-view")||"{}"); for (const k of ["tab","plan","money","more","goals"]) if (typeof v[k]==="string") state[k] = v[k];
+  if (typeof v.taskPage==="string") state.taskPage = v.taskPage; if (typeof v.editing==="string") state.editing = v.editing; if (v.newTask===true) state.newTask = true; } catch(e){}
+/* Unsaved form text (Edit form, New task page) is kept here so leaving the app never loses it. */
+const DRAFT_KEY = "lifeos-form-draft";
+let formDraft = null; try { formDraft = JSON.parse(localStorage.getItem(DRAFT_KEY) || "null"); } catch(e){}
+if (formDraft && formDraft.subs) state.subDraft = formDraft.subs;
+const draftCtx = () => state.editing ? "ed:" + state.editing : state.newTask ? "new" : null;
+function saveDraft(){
+  const ctx = draftCtx(); if (!ctx) return;
+  const vals = {};
+  document.querySelectorAll("#main input[id], #main textarea[id], #main select[id]").forEach(el => {
+    if (!/^(ed|new|nr|nw)-/.test(el.id) || el.dataset.sd || el.dataset.sdc) return;
+    vals[el.id] = el.type==="checkbox" ? el.checked : el.value;
+  });
+  formDraft = {ctx, vals, subs: state.subDraft || {}};
+  try { localStorage.setItem(DRAFT_KEY, JSON.stringify(formDraft)); } catch(e){}
+}
+function applyDraft(){
+  const ctx = draftCtx();
+  if (!ctx){ if (formDraft){ formDraft = null; try { localStorage.removeItem(DRAFT_KEY); } catch(e){} } return; }
+  if (!formDraft || formDraft.ctx !== ctx) return;
+  for (const [id, v] of Object.entries(formDraft.vals || {})){
+    const el = document.getElementById(id); if (!el) continue;
+    if (el.type==="checkbox") el.checked = !!v; else if (el.value !== v) el.value = v;
+  }
+}
 try { const raw = JSON.parse(localStorage.getItem(LOCAL_KEY)||"{}"); for (const [id,v] of Object.entries(raw)) state.items.set(id,v); } catch(e){}
 state.month = monthKey(state.now);
 if (state.plan==="goal"){ state.plan = "daily"; state.tab = state.tab==="plan" ? "goals" : state.tab; state.goals = "list"; }
 if (!PLAN.some(p=>p.k===state.plan)) state.plan = "daily";
 
 function persist(){ try { localStorage.setItem(LOCAL_KEY, JSON.stringify(Object.fromEntries(state.items))); } catch(e){ toast("Couldn't save on this phone. Storage may be full."); } }
-function saveView(){ try { localStorage.setItem("lifeos-view", JSON.stringify({tab:state.tab, plan:state.plan, money:state.money, more:state.more, goals:state.goals})); } catch(e){} }
+function saveView(){ try { localStorage.setItem("lifeos-view", JSON.stringify({tab:state.tab, plan:state.plan, money:state.money, more:state.more, goals:state.goals, taskPage:state.taskPage||null, editing:state.editing||null, newTask:!!state.newTask})); } catch(e){} }
 function setItem(id, data){ state.items.set(id, data); afterChange(data.kind); }
 function updateItem(id, patch){ const cur = state.items.get(id); if (!cur) return; state.items.set(id, {...cur, ...patch}); afterChange(cur.kind); }
 function removeItem(id){
@@ -827,6 +852,7 @@ function render(){
   for (const [id,v] of Object.entries(keep)){ const el = main.querySelector("#"+CSS.escape(id)); if (el && v !== undefined) el.value = v; }
   for (const id of openBoxes){ const el = main.querySelector("#"+CSS.escape(id)); if (el) el.open = true; }
   for (const [id,v] of Object.entries(liveVals)){ const el = main.querySelector("#"+CSS.escape(id)); if (el){ if (el.type==="checkbox") el.checked = v; else el.value = v; } }
+  applyDraft(); saveView();
   syncFormVisibility();
   calcMonthly("nw"); calcMonthly("ed");
   main.querySelectorAll("details[data-chart]").forEach(d => { if (d.open) drawChart(d.dataset.chart); });
@@ -1154,6 +1180,7 @@ function editorRow(id, it){
   return `<li class="editor">
     <label class="flabel" for="ed-title">Task<input class="field" id="ed-title" data-live="1" maxlength="140" value="${esc(it.title)}"></label>
     <label class="flabel" for="ed-area">Life area<select class="field" id="ed-area" data-live="1">${areaOptions(itemArea(it))}</select></label>
+    ${it.kind==="todo" && !(state.subDraft && state.subDraft.ed) ? (subDraft("ed"), state.subDraft.ed = (it.subs||[]).length ? subsOrder(it.subs).map(([x]) => ({...x})) : [{t:"", d:false}], "") : ""}
     ${it.kind==="todo" ? `<div class="flabel">Sub-tasks <span>Tick what's done. Tap + to add more.</span></div>${subsEditor("ed")}` : ""}
     <label class="flabel" for="ed-note">Note<textarea class="field" id="ed-note" data-live="1" style="min-height:60px" maxlength="2000" placeholder="Shop name, price, phone number, anything to remember">${esc(it.note||"")}</textarea></label>
     ${it.kind==="yearly" ? `<span class="flabel">Period <span>Finish the task within these months.</span></span>${periodInputs("ed", it.period, true)}
@@ -2749,7 +2776,7 @@ document.addEventListener("click", e => {
     if (all) toast("All sub-tasks done · task completed ✓");
     return;
   }
-  if (act==="edit"){ state.editing = state.editing===id ? null : id; if (state.editing && it){ subDraft("ed"); state.subDraft.ed = (it.subs||[]).length ? it.subs.map(x => ({...x})) : [{t:"", d:false}]; } render(); return; }
+  if (act==="edit"){ state.editing = state.editing===id ? null : id; if (state.editing && it){ subDraft("ed"); state.subDraft.ed = (it.subs||[]).length ? subsOrder(it.subs).map(([x]) => ({...x})) : [{t:"", d:false}]; } render(); return; }
   if (act==="sd-add"){ addSubRow(b.dataset.p); return; }
   if (act==="sd-del"){ const p = b.dataset.p, r = subDraft(p); r.splice(Number(b.dataset.i), 1); if (!r.length) r.push({t:"", d:false}); render(); return; }
   if (act==="ed-cancel"){ state.editing = null; render(); return; }
@@ -2890,6 +2917,16 @@ document.addEventListener("input", e => {
   if (["w-val","w-rate","w-monthly","w-tenure"].includes(e.target.id)) p2pPreview();
   if (e.target.id==="w-freq") p2pPreview();
 });
+document.addEventListener("input", () => saveDraft());
+document.addEventListener("change", () => saveDraft());
+document.addEventListener("click", () => setTimeout(saveDraft, 0));
+/* Leaving the app (home button, another app): save everything now. */
+function saveAllNow(){
+  if (tpTimer){ clearTimeout(tpTimer); tpTimer = null; ["title","note"].forEach(f => { const el = document.getElementById("tp-"+f); if (el) tpSave(f, el.value); }); }
+  saveDraft(); saveView();
+}
+document.addEventListener("visibilitychange", () => { if (document.hidden) saveAllNow(); });
+window.addEventListener("pagehide", saveAllNow);
 document.addEventListener("keydown", e => {
   const sp = e.target.dataset && e.target.dataset.sd;
   if (!sp || e.key !== "Enter") return;
