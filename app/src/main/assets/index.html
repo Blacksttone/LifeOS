@@ -255,6 +255,71 @@ li.done .tlink{text-decoration:line-through;color:var(--muted)}
 .toast{position:fixed;left:50%;bottom:calc(var(--nav-h) + 16px);transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:11px;font-size:14px;max-width:calc(100% - 32px);z-index:9}
 @media (max-width:380px){.grid3{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+/* ---------- Minimal theme: white space, soft gray surfaces, no borders, one blue accent ---------- */
+:root{
+  --bg:#ffffff; --surface:#f6f7f9; --ink:#111418; --muted:#6b7280; --faint:#9ca3af; --line:#eceef1;
+  --blue:#2563eb; --blue-ink:#1d4ed8; --blue-soft:#eef3fe; --blue-tint:#f6f7f9;
+  --head:"Inter",ui-sans-serif,system-ui,Roboto,sans-serif;
+}
+body{font-size:15px}
+.topbar{background:rgba(255,255,255,.92);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-bottom:0}
+.topbar .in{padding:14px 20px}
+.brand h1{font-size:18px;font-weight:700;letter-spacing:-.02em}
+.logo{width:30px;height:30px;border-radius:9px}
+.logo svg{width:30px;height:30px}
+.iconbtn{border:0;background:var(--surface);border-radius:50%}
+main{padding:8px 20px calc(var(--nav-h) + 92px);gap:14px}
+.nav{background:rgba(255,255,255,.95);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-top:1px solid var(--line)}
+.nav button{font-weight:500;color:var(--faint)}
+.nav button[aria-current="page"]{color:var(--ink)}
+.nav button[aria-current="page"] .pill{background:transparent}
+.nav button[aria-current="page"] .pill svg{stroke-width:2.4}
+.card{border:0;border-radius:20px;padding:18px;gap:10px}
+.card h3{font-size:15px;font-weight:600}
+.label{font-size:12px;letter-spacing:0;text-transform:none;font-weight:500;color:var(--muted)}
+.sub{letter-spacing:0;text-transform:none;font-size:13px;font-weight:600}
+.big{font-weight:700;letter-spacing:-.03em;font-size:26px}
+.mid{font-weight:600;letter-spacing:-.01em}
+.hello h2{font-size:26px;font-weight:700;letter-spacing:-.03em}
+.seg{gap:2px;border-bottom:1px solid var(--line);padding-bottom:0}
+.seg button{border:0;background:transparent;border-radius:0;padding:10px 12px;font-weight:500;color:var(--faint);border-bottom:2px solid transparent;margin-bottom:-1px}
+.seg button[aria-pressed="true"]{background:transparent;color:var(--ink);border-bottom-color:var(--ink);font-weight:600}
+.bar{height:4px;background:#e5e7eb}
+.field{border:1px solid transparent;background:var(--surface);border-radius:12px}
+.card .field,.editor .field,.winbox .field{background:#fff;border-color:var(--line)}
+.field:focus{border-color:var(--ink);box-shadow:none;background:#fff}
+.btn{border-radius:12px;font-weight:600}
+.btn.ghost{background:transparent;border:1px solid var(--line);color:var(--ink)}
+ul.list{border:0;border-radius:20px;background:var(--surface)}
+ul.list li{border-top:1px solid #eceef1}
+.check{border-radius:50%;border:1.6px solid #c4c9d1;width:24px;height:24px}
+li.done .check{background:var(--ink);border-color:var(--ink)}
+li.done .title{color:var(--faint)}
+.chip{background:#eceef1;color:var(--muted);font-weight:500}
+.chip.good{background:#e8f5ee} .chip.warn{background:#fdf3e4} .chip.bad{background:#fdeceb}
+.notice{background:var(--surface);border-radius:16px}
+.empty{border:0;background:var(--surface);border-radius:20px}
+.winbox{border:0;background:var(--surface);border-radius:16px}
+.winbox summary{color:var(--ink);font-weight:500}
+.card.acard{padding:0;gap:0}
+.acard>.between{border-bottom:0;padding:14px 18px 2px}
+.acard ul.list li{padding:12px 18px}
+.acard ul.list{background:transparent}
+.subs .on .bx{background:var(--ink);border-color:var(--ink)}
+.subs .bx{border-radius:50%}
+.sdrow input[type=checkbox]{accent-color:var(--ink)}
+.fab{border-radius:50%;background:var(--blue);box-shadow:0 8px 24px rgba(37,99,235,.3);font-weight:300}
+.fabmenu button{border:0;box-shadow:0 6px 20px rgba(17,20,24,.12);font-weight:500}
+.ring{background:conic-gradient(var(--ink) calc(var(--p)*1%),#eceef1 0)}
+.ring span{background:var(--surface)}
+.stepstats>div{background:#fff}
+.del{color:var(--faint);font-weight:500}
+.dayhead{background:transparent}
+.monthnav button{border:0;background:var(--surface)}
+.toggle2{background:var(--surface);border:0}
+.stats4{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.stats4 .card{padding:14px 16px;gap:4px}
+.stats4 .big{font-size:22px}
 </style>
 </head>
 <body>
@@ -1050,7 +1115,7 @@ function renderHome(){
   const budgetLeft = s.budget ? s.budget - m.exp : null;
   const anyData = state.items.size > 0;
 
-  return `${updateBanner()}<div class="hello"><h2>${greet}</h2><span class="muted small">Here's your day at a glance.</span></div>
+  return `${updateBanner()}<div class="hello"><h2>${greet}</h2></div>
 
   ${!anyData ? `<div class="empty"><p>Welcome to LifeOS. Start by loading a starter plan of daily habits, tasks and goals. You can edit or delete any of them.</p><button class="btn" data-act="starter">Load starter plan</button></div>` : ""}
 
@@ -1062,18 +1127,11 @@ function renderHome(){
     </div>
   </button>
 
-  <div class="quick">
-    <button data-act="quick-exp">${icon('<path d="M12 5v14M5 12h14"/>')}Add expense</button>
-    <button data-act="water" data-d="1">${icon('<path d="M12 3s6 6.5 6 11a6 6 0 01-12 0c0-4.5 6-11 6-11z"/>')}+1 water</button>
-    <button data-act="go" data-tab="more" data-more="journal">${icon('<path d="M5 4h11l3 3v13H5z"/><path d="M9 10h6M9 14h6"/>')}Journal</button>
-    <button data-act="go" data-tab="more" data-more="experts">${icon('<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>')}Ask expert</button>
-  </div>
 
   ${homeTodos()}
   ${homeReminders()}
-  ${homeLifeMap()}
 
-  <div class="grid2">
+  <div class="stats4">
     <button class="card tap" data-act="go" data-tab="money" data-money="spend">
       <span class="label">Spent in ${MON[d.getMonth()]}</span>
       <span class="big">${short(m.exp)}</span>

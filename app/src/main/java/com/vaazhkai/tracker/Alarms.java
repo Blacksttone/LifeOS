@@ -73,6 +73,9 @@ final class Alarms {
         PendingIntent done = PendingIntent.getBroadcast(c, 4000 + idx,
                 extras(new Intent(c, AlarmActionReceiver.class).setAction("com.vaazhkai.tracker.ALARM_DONE"), idx, title, time, insistent, rid),
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        PendingIntent tomorrow = PendingIntent.getBroadcast(c, 5500 + idx,
+                extras(new Intent(c, AlarmActionReceiver.class).setAction("com.vaazhkai.tracker.ALARM_TOMORROW"), idx, title, time, insistent, rid),
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         PendingIntent snooze = PendingIntent.getBroadcast(c, 5000 + idx,
                 extras(new Intent(c, AlarmActionReceiver.class).setAction("com.vaazhkai.tracker.ALARM_SNOOZE"), idx, title, time, insistent, rid),
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
@@ -90,6 +93,7 @@ final class Alarms {
                 .setFullScreenIntent(fullPi, true)
                 .addAction(new Notification.Action.Builder(icon, "Done", done).build())
                 .addAction(new Notification.Action.Builder(icon, "Snooze " + SNOOZE_MIN + " min", snooze).build())
+                .addAction(new Notification.Action.Builder(icon, "Tomorrow", tomorrow).build())
                 .build();
         if (insistent) n.flags |= Notification.FLAG_INSISTENT;   // keep ringing until handled
         nm.notify(notifId(idx), n);
@@ -122,13 +126,33 @@ final class Alarms {
     }
 
     static void snooze(Context c, int idx, String title, String time, boolean insistent, String rid) {
+        later(c, idx, title, time, insistent, rid, System.currentTimeMillis() + SNOOZE_MIN * 60_000L, "SNOOZE", 6000);
+    }
+
+    /** Ring again tomorrow at the reminder's time (or in 24 hours if the time is unknown). */
+    static void tomorrow(Context c, int idx, String title, String time, boolean insistent, String rid) {
+        java.util.Calendar cal = java.util.Calendar.getInstance();
+        cal.add(java.util.Calendar.DAY_OF_YEAR, 1);
+        try {
+            String[] hm = time.split(":");
+            cal.set(java.util.Calendar.HOUR_OF_DAY, Integer.parseInt(hm[0].trim()));
+            cal.set(java.util.Calendar.MINUTE, Integer.parseInt(hm[1].trim().substring(0, 2)));
+            cal.set(java.util.Calendar.SECOND, 0);
+            cal.set(java.util.Calendar.MILLISECOND, 0);
+        } catch (Exception ignored) {}
+        later(c, idx, title, time, insistent, rid, cal.getTimeInMillis(), "TOMORROW", 6500);
+    }
+
+    /** Dismiss: stop ringing without marking it done. */
+    static void dismiss(Context c, int idx) { stop(c, idx); }
+
+    private static void later(Context c, int idx, String title, String time, boolean insistent, String rid, long at, String kind, int code) {
         stop(c, idx);
         AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
         if (am == null) return;
-        Intent i = extras(new Intent(c, ReminderReceiver.class).setAction("com.vaazhkai.tracker.SNOOZE." + idx), idx, title, time, insistent, rid)
+        Intent i = extras(new Intent(c, ReminderReceiver.class).setAction("com.vaazhkai.tracker." + kind + "." + idx), idx, title, time, insistent, rid)
                 .putExtra("snooze", true);
-        PendingIntent pi = PendingIntent.getBroadcast(c, 6000 + idx, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        long at = System.currentTimeMillis() + SNOOZE_MIN * 60_000L;
+        PendingIntent pi = PendingIntent.getBroadcast(c, code + idx, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         try {
             if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
             else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
