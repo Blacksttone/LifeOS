@@ -210,6 +210,35 @@ public class Bridge {
     @JavascriptInterface
     public String stepsInfo() { return Steps.infoJson(activity); }
 
+    /* Alarm look: photo, preview, timer. */
+    @JavascriptInterface
+    public void pickAlarmPhoto(String key) {
+        if (!AlarmStyle.validKey(key)) return;
+        activity.runOnUiThread(() -> activity.pickPhoto(key));
+    }
+
+    @JavascriptInterface
+    public String alarmPhotoThumb(String key) { return AlarmStyle.thumb(activity, key); }
+
+    @JavascriptInterface
+    public void removeAlarmPhoto(String key) { AlarmStyle.removePhoto(activity, key); }
+
+    /** Show the full-screen page now, silently, with this look. */
+    @JavascriptInterface
+    public void previewAlarm(String title, String time, String cfg) {
+        activity.runOnUiThread(() -> {
+            Intent i = new Intent(activity, AlarmActivity.class)
+                    .putExtra("title", title).putExtra("time", time).putExtra("preview", true).putExtra("cfg", cfg);
+            activity.startActivity(i);
+        });
+    }
+
+    @JavascriptInterface
+    public void startTimer(int seconds, String label, String cfg) { AlarmStyle.startTimer(activity, seconds, label, cfg); }
+
+    @JavascriptInterface
+    public void cancelTimer() { AlarmStyle.cancelTimer(activity); }
+
     @JavascriptInterface
     public void requestSteps() {
         activity.runOnUiThread(() -> {

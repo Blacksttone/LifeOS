@@ -145,7 +145,26 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        if (requestCode == 51) {
+            final String key = photoKey;
+            final Uri uri = resultCode == RESULT_OK && data != null ? data.getData() : null;
+            if (uri == null) { runJs("window.__photoPicked && window.__photoPicked('" + key + "', false)"); return; }
+            new Thread(() -> {
+                boolean ok = AlarmStyle.savePhoto(this, key, uri);
+                runJs("window.__photoPicked && window.__photoPicked('" + key + "', " + ok + ")");
+            }).start();
+            return;
+        }
         if (!backups.onResult(requestCode, resultCode, data)) super.onActivityResult(requestCode, resultCode, data);
+    }
+
+    private String photoKey = "";
+
+    void pickPhoto(String key) {
+        photoKey = key;
+        Intent i = new Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE);
+        try { startActivityForResult(Intent.createChooser(i, "Choose a photo"), 51); }
+        catch (Exception e) { runJs("window.__photoPicked && window.__photoPicked('" + key + "', false)"); }
     }
 
     @Override

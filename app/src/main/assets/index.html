@@ -317,6 +317,18 @@ li.done .title{color:var(--faint)}
 .dayhead{background:transparent}
 .monthnav button{border:0;background:var(--surface)}
 .toggle2{background:var(--surface);border:0}
+.optrow{display:flex;gap:6px;flex-wrap:wrap}
+.optrow button{border:1px solid var(--line);background:#fff;border-radius:99px;padding:7px 12px;font-size:13px;font-weight:500;color:var(--ink)}
+.optrow button[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:#fff}
+.swatches{display:flex;gap:10px;flex-wrap:wrap}
+.swatches button{width:34px;height:34px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 1px var(--line)}
+.swatches button[aria-pressed="true"]{box-shadow:0 0 0 2px var(--ink)}
+.sthumb{width:64px;height:64px;border-radius:14px;object-fit:cover;background:#fff;display:grid;place-items:center;font-size:24px;flex:none;border:1px solid var(--line)}
+.styled{gap:10px;padding-top:4px}
+.tring{width:200px;height:200px}
+.tring span{width:180px;height:180px;font-size:40px;font-weight:700;letter-spacing:-.02em;background:#fff}
+.tring.run{animation:tbreathe 2s ease-in-out infinite}
+@keyframes tbreathe{50%{transform:scale(1.03)}}
 .stats4{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .stats4 .card{padding:14px 16px;gap:4px}
 .stats4 .big{font-size:22px}
@@ -565,7 +577,8 @@ function syncReminders(){
   if (!bridge) return;
   const list = byKind("reminder").map(([id,r]) => { const d = remDays(r);
     return {title:r.title, time:r.time, repeat: d ? "days" : r.repeat, days: d || [], date:r.date||"", dom:r.dom||1, enabled:r.enabled!==false,
-      alarm: !!r.alarm, full: settings().remFull !== false, id, skip: remDoneToday(id, r) ? dayKey(state.now) : ""}; });
+      alarm: !!r.alarm, full: settings().remFull !== false || !!r.alarm, id, skip: remDoneToday(id, r) ? dayKey(state.now) : "",
+      msg: r.msg || "", anim: r.anim || "ring", theme: r.theme || "blue", photo: !!r.photo, key: id}; });
   try { bridge.setReminders(JSON.stringify(list)); } catch(e){}
 }
 /* ---------- location reminders (geofences) ---------- */
@@ -2513,8 +2526,9 @@ function renderExperts(){
 }
 
 function renderMore(){
-  const tabs = seg([["journal","Journal"],["reminders","Reminders"],["experts","Experts"],["app","App & backup"]], state.more, "more");
+  const tabs = seg([["journal","Journal"],["reminders","Reminders"],["time","⏰ Time"],["experts","Experts"],["app","App & backup"]], state.more, "more");
   if (state.more==="reminders") return tabs + renderReminders();
+  if (state.more==="time") return tabs + renderTime();
   if (state.more==="experts") return tabs + renderExperts();
   if (state.more==="app" || state.more==="backup") return tabs + renderAppInfo() + renderBackup();
   return tabs + renderJournal();
@@ -2550,6 +2564,103 @@ function renderJournal(){
         <div class="main">${m ? `<span class="meta"><span class="chip">${m[1]}</span></span>` : ""}<span class="excerpt">${esc(text || "Mood only")}</span></div></li>`;
     }).join("")}</ul>` : ""}`;
 }
+/* ---------- Alarm look: message, photo, animation, colour (one per alarm, and one for the timer) ---------- */
+const ANIMS = [["ring","🔔 Ring"],["pulse","◎ Pulse"],["bounce","⤒ Bounce"],["glow","✦ Glow"],["none","No animation"]];
+const THEMES = [["blue","#2563eb"],["purple","#7c3aed"],["green","#10b981"],["orange","#f97316"],["pink","#ec4899"],["black","#374151"]];
+const canStyle = () => !!(bridge && typeof bridge.previewAlarm === "function");
+function getStyle(key){
+  const src = key==="timer" ? (settings().timerStyle || {}) : (state.items.get(key) || {});
+  return {msg: src.msg || "", anim: src.anim || "ring", theme: src.theme || "blue", photo: !!src.photo};
+}
+function setStyle(key, patch){
+  if (key==="timer"){ saveSettings({timerStyle: {...getStyle("timer"), ...patch}}); render(); }
+  else updateItem(key, patch);
+}
+function styleDraft(key){ state.styleDraft = state.styleDraft || {}; if (!state.styleDraft[key]) state.styleDraft[key] = getStyle(key); return state.styleDraft[key]; }
+function styleEditor(key){
+  const d = styleDraft(key);
+  let thumb = ""; if (d.photo){ try { thumb = bridge.alarmPhotoThumb(key) || ""; } catch(e){} }
+  return `<div class="stack styled">
+    <label class="flabel" for="st-msg-${key}">Message on the full screen<textarea class="field" id="st-msg-${key}" data-st="${key}" maxlength="300" style="min-height:64px" placeholder="e.g. Time to drink water 💧 You've got this!">${esc(d.msg)}</textarea></label>
+    <div class="flabel">Photo <span>Shown behind the alarm</span></div>
+    <div class="row">${thumb ? `<img class="sthumb" src="${thumb}" alt="Alarm photo">` : `<div class="sthumb">🖼️</div>`}
+      <div class="inline"><button type="button" class="btn ghost" data-act="st-photo" data-key="${key}">${thumb ? "Change photo" : "Choose photo"}</button>${thumb ? `<button type="button" class="del" data-act="st-photo-del" data-key="${key}">Remove</button>` : ""}</div></div>
+    <div class="flabel">Animation</div>
+    <div class="optrow">${ANIMS.map(([v,l]) => `<button type="button" data-act="st-anim" data-key="${key}" data-v="${v}" aria-pressed="${d.anim===v}">${l}</button>`).join("")}</div>
+    <div class="flabel">Colour <span>${d.photo ? "Used when there's no photo" : ""}</span></div>
+    <div class="swatches">${THEMES.map(([v,c]) => `<button type="button" data-act="st-theme" data-key="${key}" data-v="${v}" aria-pressed="${d.theme===v}" aria-label="${v}" style="background:${c}"></button>`).join("")}</div>
+    <div class="between"><button type="button" class="btn ghost" data-act="st-preview" data-key="${key}">👁 Preview</button><button type="button" class="btn" data-act="st-save" data-key="${key}">Save look</button></div>
+  </div>`;
+}
+window.__photoPicked = (key, ok) => {
+  if (!ok){ toast("No photo chosen"); return; }
+  styleDraft(key).photo = true;
+  if (key==="timer") saveSettings({timerStyle: {...getStyle("timer"), photo:true}}); else if (state.items.get(key)) updateItem(key, {photo:true});
+  toast("Photo added"); render();
+};
+
+/* ---------- Time: alarms and a countdown timer ---------- */
+const TIMER_KEY = "lifeos-timer";
+const timerGet = () => { try { return JSON.parse(localStorage.getItem(TIMER_KEY) || "null"); } catch(e){ return null; } };
+const timerSet = t => { try { t ? localStorage.setItem(TIMER_KEY, JSON.stringify(t)) : localStorage.removeItem(TIMER_KEY); } catch(e){} };
+const fmtDur = sec => { sec = Math.max(0, Math.round(sec)); const h = Math.floor(sec/3600), m = Math.floor(sec%3600/60), x = sec%60; return (h ? h + ":" + String(m).padStart(2,"0") : String(m).padStart(2,"0")) + ":" + String(x).padStart(2,"0"); };
+function timerLeft(t){ return t.paused ? t.left : (t.end - Date.now())/1000; }
+function timerStart(sec, label){
+  if (!(sec > 0)) { toast("Set a time first"); return; }
+  const st = getStyle("timer");
+  const t = {end: Date.now() + sec*1000, total: sec, label: label || "Timer"};
+  timerSet(t);
+  try { bridge && bridge.startTimer && bridge.startTimer(Math.round(sec), "⌛ " + t.label, JSON.stringify({...st, key:"timer"})); } catch(e){}
+  if (bridge && !notifAllowed()) { try { bridge.requestNotifications(); } catch(_){} }
+  render();
+}
+function timerStop(){ timerSet(null); try { bridge && bridge.cancelTimer && bridge.cancelTimer(); } catch(e){} render(); }
+setInterval(() => {
+  const t = timerGet(); if (!t) return;
+  const left = timerLeft(t);
+  if (!t.paused && left <= 0){ timerSet(null); if (!bridge || !bridge.startTimer) toast("⌛ " + t.label + " done!"); if (state.tab==="more" && state.more==="time") render(); return; }
+  const el = document.getElementById("tm-left"); if (el) el.textContent = fmtDur(left);
+  const rg = document.getElementById("tm-ring"); if (rg) rg.style.setProperty("--p", String(Math.round((1 - left/t.total)*100)));
+}, 500);
+function renderTime(){
+  const t = timerGet(), st = getStyle("timer");
+  const alarms = byKind("reminder").filter(([,r]) => r.alarm).sort((a,b) => (a[1].time||"").localeCompare(b[1].time||""));
+  const timerCard = t ? `<div class="card" style="align-items:center;gap:14px">
+      <span class="label">⌛ ${esc(t.label)}</span>
+      <div class="ring tring ${t.paused ? "" : "run"}" id="tm-ring" style="--p:${Math.round((1 - timerLeft(t)/t.total)*100)}"><span id="tm-left">${fmtDur(timerLeft(t))}</span></div>
+      <div class="inline" style="justify-content:center">
+        <button class="btn ghost" data-act="tm-add" data-s="60">+1 min</button>
+        <button class="btn ghost" data-act="tm-pause">${t.paused ? "▶ Resume" : "⏸ Pause"}</button>
+        <button class="btn" data-act="tm-stop">Stop</button></div>
+    </div>`
+    : `<form class="card" id="tm-form" autocomplete="off">
+      <h3>⌛ Timer</h3>
+      <div class="optrow">${[[60,"1 min"],[300,"5 min"],[600,"10 min"],[900,"15 min"],[1800,"30 min"],[3600,"1 hour"]].map(([v,l]) => `<button type="button" data-act="tm-preset" data-s="${v}">${l}</button>`).join("")}</div>
+      <div class="grid3">
+        <label class="flabel" for="tm-h">Hours<input class="field" id="tm-h" inputmode="numeric" placeholder="0"></label>
+        <label class="flabel" for="tm-m">Minutes<input class="field" id="tm-m" inputmode="numeric" placeholder="0"></label>
+        <label class="flabel" for="tm-s">Seconds<input class="field" id="tm-s" inputmode="numeric" placeholder="0"></label></div>
+      <input class="field" id="tm-label" maxlength="60" placeholder="Label, e.g. Rice cooker, Study, Rest" aria-label="Timer label">
+      <button class="btn block" type="submit">Start timer</button>
+    </form>`;
+  return `${timerCard}
+    ${canStyle() ? `<details class="winbox" id="tm-style"><summary>🎨 Customise the timer screen</summary>${styleEditor("timer")}</details>` : ""}
+    <form class="card" id="al-form" autocomplete="off">
+      <h3>⏰ New alarm</h3>
+      <div class="grid2"><input class="field" id="al-time" type="time" value="06:00" aria-label="Time" style="font-size:22px;font-weight:600">
+        <input class="field" id="al-title" maxlength="80" placeholder="Label, e.g. Wake up" aria-label="Alarm label"></div>
+      ${dayChips(state.alDays || ALL_DAYS, "al-day")}
+      <button class="btn block" type="submit">Set alarm</button>
+    </form>
+    ${alarms.length ? `<ul class="list">${alarms.map(([id,r]) => { const on = r.enabled!==false, nf = nextFire(r, state.now);
+      return `<li class="wrap ${on?"":"off"}"><span class="rtime" style="font-size:22px">${esc(r.time)}</span>
+        <div class="main"><span class="title">${esc(r.title)}</span><span class="meta"><span>${esc(remDays(r) ? daysLabel(remDays(r)) : r.repeat==="monthly" ? "Monthly" : "Once")}</span>${on && nf ? `<span>· ${esc(whenLabel(nf))}</span>` : on ? "" : "<span>Off</span>"}${r.msg || r.photo || (r.anim && r.anim!=="ring") || (r.theme && r.theme!=="blue") ? `<span class="chip">🎨 Custom</span>` : ""}</span></div>
+        <button class="switch" role="switch" aria-checked="${on}" aria-label="Alarm on or off" data-act="ron" data-id="${id}"></button>
+        ${canStyle() ? `<button class="del" data-act="rem-style" data-id="${id}">${state.remStyle===id ? "Close" : "🎨 Customise"}</button>` : ""}${delBtn(id)}</li>
+        ${state.remStyle===id ? `<li class="editor">${styleEditor(id)}</li>` : ""}`; }).join("")}</ul>`
+      : `<div class="empty"><p>No alarms yet. Set one above. You can add a photo, a message and an animation to each one.</p></div>`}`;
+}
+
 function renderReminders(){
   const list = byKind("reminder").sort((a,b)=> (a[1].time||"").localeCompare(b[1].time||""));
   let notice = "";
@@ -2591,7 +2702,7 @@ function renderReminders(){
       return `<li class="wrap ${on?"":"off"} ${done ? "done" : ""}">${today ? `<button class="check" data-act="rem-done" data-id="${id}" aria-pressed="${done}" aria-label="Done today">${CHECK}</button>` : ""}<span class="rtime">${esc(r.time)}</span>
         <div class="main"><span class="title">${esc(r.title)}</span><span class="meta"><span>${esc(rep)}</span>${!on ? `<span>Paused</span>` : done ? `<span class="chip good">Done today</span>` : nf ? `<span class="chip">Next: ${esc(whenLabel(nf))}</span>` : `<span class="chip warn">Finished</span>`}</span></div>
         <button class="switch" role="switch" aria-checked="${on}" aria-label="Reminder on or off" data-act="ron" data-id="${id}"></button>
-        ${delBtn(id)}<div class="daysrow">${remDays(r) ? dayChips(remDays(r), "rem-day", id, true) : ""}<button type="button" class="chip ${r.alarm ? "warn" : ""}" style="border:0;margin-top:6px" data-act="rem-alarm" data-id="${id}">${r.alarm ? "⏰ Rings as alarm" : "🔔 Notification"} · change</button></div></li>`;
+        ${canStyle() ? `<button class="del" data-act="rem-style" data-id="${id}">${state.remStyle===id ? "Close" : "🎨"}</button>` : ""}${delBtn(id)}<div class="daysrow">${remDays(r) ? dayChips(remDays(r), "rem-day", id, true) : ""}<button type="button" class="chip ${r.alarm ? "warn" : ""}" style="border:0;margin-top:6px" data-act="rem-alarm" data-id="${id}">${r.alarm ? "⏰ Rings as alarm" : "🔔 Notification"} · change</button></div></li>${state.remStyle===id ? `<li class="editor">${styleEditor(id)}</li>` : ""}`;
     }).join("")}</ul>` : `<div class="empty"><p>No reminders yet. Use quick add above for water, workouts, expenses and bill payments.</p></div>`}
   ${renderGeo()}`;
 }
@@ -2817,6 +2928,30 @@ document.addEventListener("click", e => {
     updateItem(id, {log});
   }
   if (act==="todo" && it) updateItem(id, {done:!it.done, doneAt: it.done ? null : Date.now()});
+  if (act==="st-anim" || act==="st-theme"){ const k = b.dataset.key, d = styleDraft(k); const m = document.getElementById("st-msg-"+k); if (m) d.msg = m.value; d[act==="st-anim" ? "anim" : "theme"] = b.dataset.v; render(); return; }
+  if (act==="st-photo"){ try { bridge.pickAlarmPhoto(b.dataset.key); } catch(_){} return; }
+  if (act==="st-photo-del"){ const k = b.dataset.key; try { bridge.removeAlarmPhoto(k); } catch(_){} styleDraft(k).photo = false; setStyle(k, {photo:false}); toast("Photo removed"); return; }
+  if (act==="st-preview" || act==="st-save"){
+    const k = b.dataset.key, d = styleDraft(k), m = document.getElementById("st-msg-"+k); if (m) d.msg = m.value.trim();
+    if (act==="st-preview"){ const r = state.items.get(k) || {}; try { bridge.previewAlarm(k==="timer" ? "⌛ " + ((timerGet()||{}).label || "Timer") : (r.title || "Alarm"), k==="timer" ? "Timer" : (r.time || ""), JSON.stringify({...d, key:k})); } catch(_){} return; }
+    setStyle(k, {msg:d.msg, anim:d.anim, theme:d.theme, photo:d.photo}); state.styleDraft[k] = null; if (k!=="timer") state.remStyle = null; toast("Alarm look saved"); render(); return;
+  }
+  if (act==="rem-style"){ state.remStyle = state.remStyle===id ? null : id; if (state.styleDraft) state.styleDraft[id] = null; render(); return; }
+  if (act==="tm-preset"){ const lb = valOf("tm-label").trim(); timerStart(Number(b.dataset.s), lb); return; }
+  if (act==="tm-stop"){ timerStop(); return; }
+  if (act==="tm-pause"){ const t = timerGet(); if (!t) return;
+    if (t.paused){ const left = t.left; timerSet(null); const tt = {end: Date.now() + left*1000, total: t.total, label: t.label}; timerSet(tt); try { bridge && bridge.startTimer && bridge.startTimer(Math.round(left), "⌛ " + t.label, JSON.stringify({...getStyle("timer"), key:"timer"})); } catch(_){} }
+    else { timerSet({...t, paused:true, left: timerLeft(t)}); try { bridge && bridge.cancelTimer && bridge.cancelTimer(); } catch(_){} }
+    render(); return; }
+  if (act==="tm-add"){ const t = timerGet(); if (!t) return; const add = Number(b.dataset.s);
+    if (t.paused){ timerSet({...t, left: t.left + add, total: t.total + add}); }
+    else { const nt = {...t, end: t.end + add*1000, total: t.total + add}; timerSet(nt); try { bridge && bridge.startTimer && bridge.startTimer(Math.round(timerLeft(nt)), "⌛ " + t.label, JSON.stringify({...getStyle("timer"), key:"timer"})); } catch(_){} }
+    render(); return; }
+  if (act==="al-day"){
+    const d = Number(b.dataset.d), cur = new Set(state.alDays || ALL_DAYS);
+    if (cur.has(d)){ if (cur.size === 1){ toast("Keep at least one day."); return; } cur.delete(d); } else cur.add(d);
+    state.alDays = [...cur].sort(); render(); return;
+  }
   if (act==="fab"){ if (state.tab==="plan" && state.plan==="todo" && !state.fab){ openNewTask(); return; } state.fab = !state.fab; render(); return; }
   if (act==="nt-open"){ openNewTask(); return; }
   if (act==="nt-close"){ state.newTask = false; state.subDraft.nw = null; render(); return; }
@@ -3193,6 +3328,18 @@ document.addEventListener("submit", e => {
     setItem(newId(), {kind:"georem", title, placeId, when, days:(state.grDays || ALL_DAYS).slice(), enabled:true, created:Date.now()});
     const st = geoStatus();
     toast(st==="background" ? "Location reminder set" : "Saved. Allow location all the time so it works in the background.");
+    return;
+  }
+  if (f.id==="tm-form"){
+    const n = id => { const v = parseInt(val(id), 10); return isFinite(v) && v > 0 ? v : 0; };
+    timerStart(n("tm-h")*3600 + n("tm-m")*60 + n("tm-s"), val("tm-label").trim()); return;
+  }
+  if (f.id==="al-form"){
+    const time = val("al-time"), title = val("al-title").trim() || "Alarm";
+    if (!/^\d\d:\d\d$/.test(time)){ toast("Pick a time."); return; }
+    const days = (state.alDays || ALL_DAYS).slice().sort();
+    clear("al-title");
+    addReminder({kind:"reminder", title, time, alarm:true, repeat: days.length===7 ? "daily" : "days", days: days.length===7 ? [] : days, date:"", dom:1, enabled:true, created:Date.now()});
     return;
   }
   if (f.id==="rem-form"){

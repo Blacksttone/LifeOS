@@ -25,7 +25,8 @@ import android.widget.TextView;
 public class AlarmActivity extends Activity {
     private int idx;
     private String title, time, rid;
-    private boolean insistent;
+    private boolean insistent, preview, hasPhoto;
+    private String msg = "", anim = "ring", theme = "blue", photoKey = "";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -62,6 +63,17 @@ public class AlarmActivity extends Activity {
         insistent = i.getBooleanExtra("insistent", false);
         if (title == null) title = "Reminder";
         if (time == null) time = "";
+        preview = i.getBooleanExtra("preview", false);
+        org.json.JSONObject cfg;
+        try {
+            String raw = i.getStringExtra("cfg");
+            cfg = raw != null ? new org.json.JSONObject(raw) : AlarmStyle.config(this, rid);
+        } catch (Exception e) { cfg = new org.json.JSONObject(); }
+        msg = cfg.optString("msg", "");
+        anim = cfg.optString("anim", "ring");
+        theme = cfg.optString("theme", "blue");
+        photoKey = cfg.optString("key", rid == null ? "" : rid);
+        hasPhoto = cfg.optBoolean("photo", false);
     }
 
     private int dp(float v) {
@@ -79,21 +91,25 @@ public class AlarmActivity extends Activity {
     }
 
     private void finishDone() {
+        if (preview) { finish(); return; }
         Alarms.done(this, idx, rid);
         finish();
     }
 
     private void finishSnooze() {
+        if (preview) { finish(); return; }
         Alarms.snooze(this, idx, title, time, insistent, rid);
         finish();
     }
 
     private void finishTomorrow() {
+        if (preview) { finish(); return; }
         Alarms.tomorrow(this, idx, title, time, insistent, rid);
         finish();
     }
 
     private void finishDismiss() {
+        if (preview) { finish(); return; }
         Alarms.dismiss(this, idx);
         finish();
     }
@@ -118,6 +134,17 @@ public class AlarmActivity extends Activity {
         return b;
     }
 
+    private int[] colors() {
+        switch (theme) {
+            case "purple": return new int[]{0xFF5B21B6, 0xFF1E1038, 0xFF7C3AED};
+            case "green": return new int[]{0xFF047857, 0xFF022C22, 0xFF10B981};
+            case "orange": return new int[]{0xFFC2410C, 0xFF431407, 0xFFF97316};
+            case "pink": return new int[]{0xFFBE185D, 0xFF3F0A22, 0xFFEC4899};
+            case "black": return new int[]{0xFF1F2937, 0xFF030712, 0xFF4B5563};
+            default: return new int[]{0xFF1E3A8A, 0xFF0B1B3F, 0xFF2563EB};
+        }
+    }
+
     @SuppressLint("ClickableViewAccessibility")
     private void build() {
         for (android.animation.Animator a : running) a.cancel();
@@ -127,11 +154,33 @@ public class AlarmActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setGravity(Gravity.CENTER_HORIZONTAL);
         root.setPadding(dp(24), dp(56), dp(24), dp(40));
-        GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{Color.parseColor("#1E3A8A"), Color.parseColor("#0B1B3F")});
-        root.setBackground(bg);
+        final int[] col = colors();
+        FrameLayout frame = new FrameLayout(this);
+        android.graphics.Bitmap photo = hasPhoto ? AlarmStyle.loadPhoto(this, photoKey, 1600) : null;
+        if (photo != null) {
+            android.widget.ImageView iv = new android.widget.ImageView(this);
+            iv.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+            iv.setImageBitmap(photo);
+            frame.addView(iv, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+            // Slow zoom so the photo feels alive.
+            if (!"none".equals(anim)) {
+                android.animation.ObjectAnimator zx = android.animation.ObjectAnimator.ofFloat(iv, "scaleX", 1f, 1.08f);
+                android.animation.ObjectAnimator zy = android.animation.ObjectAnimator.ofFloat(iv, "scaleY", 1f, 1.08f);
+                for (android.animation.ObjectAnimator a : new android.animation.ObjectAnimator[]{zx, zy}) {
+                    a.setDuration(9000); a.setRepeatCount(android.animation.ValueAnimator.INFINITE);
+                    a.setRepeatMode(android.animation.ValueAnimator.REVERSE); a.start(); running.add(a);
+                }
+            }
+            View shade = new View(this);
+            shade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                    new int[]{0x88000000, 0x55000000, 0xEE000000}));
+            frame.addView(shade, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        } else {
+            frame.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{col[0], col[1]}));
+        }
+        frame.addView(root, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
-        TextView label = text(insistent ? "ALARM" : "REMINDER", 13, Color.parseColor("#93B4F5"), true);
+        TextView label = text(preview ? "PREVIEW" : "timer".equals(rid) ? "TIMER" : insistent ? "ALARM" : "REMINDER", 13, Color.parseColor("#CCFFFFFF"), true);
         label.setLetterSpacing(0.25f);
         root.addView(label);
 
@@ -140,11 +189,12 @@ public class AlarmActivity extends Activity {
         LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(dp(220), dp(220));
         plp.topMargin = dp(20);
         root.addView(pulse, plp);
-        for (int r = 0; r < 3; r++) {
+        int rings = "ring".equals(anim) || "pulse".equals(anim) ? 3 : "glow".equals(anim) ? 1 : 0;
+        for (int r = 0; r < rings; r++) {
             View ring = new View(this);
             GradientDrawable rd = new GradientDrawable();
             rd.setShape(GradientDrawable.OVAL);
-            rd.setColor(Color.parseColor("#3360A5FA"));
+            rd.setColor((col[2] & 0x00FFFFFF) | 0x55000000);
             ring.setBackground(rd);
             pulse.addView(ring, new FrameLayout.LayoutParams(dp(110), dp(110), Gravity.CENTER));
             android.animation.ObjectAnimator sx = android.animation.ObjectAnimator.ofFloat(ring, "scaleX", 0.8f, 2f);
@@ -159,18 +209,33 @@ public class AlarmActivity extends Activity {
                 running.add(a);
             }
         }
-        TextView bell = text(insistent ? "⏰" : "🔔", 46, Color.WHITE, false);
+        TextView bell = text("timer".equals(rid) ? "⌛" : insistent ? "⏰" : "🔔", 46, Color.WHITE, false);
         GradientDrawable bd = new GradientDrawable();
         bd.setShape(GradientDrawable.OVAL);
-        bd.setColor(Color.parseColor("#2563EB"));
+        bd.setColor(col[2]);
         bell.setBackground(bd);
         bell.setElevation(dp(8));
         pulse.addView(bell, new FrameLayout.LayoutParams(dp(110), dp(110), Gravity.CENTER));
-        android.animation.ObjectAnimator shake = android.animation.ObjectAnimator.ofFloat(bell, "rotation", 0f, -16f, 14f, -10f, 8f, -4f, 0f, 0f, 0f, 0f);
-        shake.setDuration(1600);
-        shake.setRepeatCount(android.animation.ValueAnimator.INFINITE);
-        shake.start();
-        running.add(shake);
+        if ("ring".equals(anim)) {
+            android.animation.ObjectAnimator shake = android.animation.ObjectAnimator.ofFloat(bell, "rotation", 0f, -16f, 14f, -10f, 8f, -4f, 0f, 0f, 0f, 0f);
+            shake.setDuration(1600);
+            shake.setRepeatCount(android.animation.ValueAnimator.INFINITE);
+            shake.start();
+            running.add(shake);
+        } else if ("bounce".equals(anim)) {
+            android.animation.ObjectAnimator up = android.animation.ObjectAnimator.ofFloat(bell, "translationY", 0f, -dp(34), 0f, -dp(12), 0f, 0f);
+            up.setDuration(1400);
+            up.setRepeatCount(android.animation.ValueAnimator.INFINITE);
+            up.start();
+            running.add(up);
+        } else if ("glow".equals(anim)) {
+            android.animation.ObjectAnimator gx = android.animation.ObjectAnimator.ofFloat(bell, "scaleX", 1f, 1.14f);
+            android.animation.ObjectAnimator gy = android.animation.ObjectAnimator.ofFloat(bell, "scaleY", 1f, 1.14f);
+            for (android.animation.ObjectAnimator a : new android.animation.ObjectAnimator[]{gx, gy}) {
+                a.setDuration(1100); a.setRepeatCount(android.animation.ValueAnimator.INFINITE);
+                a.setRepeatMode(android.animation.ValueAnimator.REVERSE); a.start(); running.add(a);
+            }
+        }
 
         TextView clock = text(time, 64, Color.WHITE, true);
         clock.setPadding(0, dp(8), 0, 0);
@@ -179,8 +244,16 @@ public class AlarmActivity extends Activity {
         what.setPadding(0, dp(6), 0, 0);
         root.addView(what);
 
+        TextView note = null;
+        if (!msg.isEmpty()) {
+            note = text(msg, 18, Color.parseColor("#E8FFFFFF"), false);
+            note.setPadding(dp(8), dp(12), dp(8), 0);
+            note.setLineSpacing(0, 1.15f);
+            root.addView(note);
+        }
+
         // Entrance: fade and slide up.
-        View[] enter = {label, pulse, clock, what};
+        View[] enter = note != null ? new View[]{label, pulse, clock, what, note} : new View[]{label, pulse, clock, what};
         for (int k = 0; k < enter.length; k++) {
             enter[k].setAlpha(0f);
             enter[k].setTranslationY(dp(24));
@@ -277,6 +350,6 @@ public class AlarmActivity extends Activity {
                     .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
         }
 
-        setContentView(root);
+        setContentView(frame);
     }
 }
