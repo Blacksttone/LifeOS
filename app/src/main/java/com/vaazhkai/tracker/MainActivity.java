@@ -145,6 +145,29 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        if (requestCode == 52 || requestCode == 53) {
+            final String key = !photoKey.isEmpty() ? photoKey
+                    : getSharedPreferences("timer", MODE_PRIVATE).getString("pickKey", "");
+            if (resultCode != RESULT_OK || data == null) { runJs("window.__soundPicked && window.__soundPicked('" + key + "', null)"); return; }
+            if (requestCode == 52) {
+                Uri u = data.getParcelableExtra(android.media.RingtoneManager.EXTRA_RINGTONE_PICKED_URI);
+                String json;
+                try {
+                    json = u == null ? new org.json.JSONObject().put("sound", "none").toString()
+                            : new org.json.JSONObject().put("sound", "tone").put("soundUri", u.toString()).put("soundName", AlarmSound.toneName(this, u.toString())).toString();
+                } catch (Exception e) { json = "null"; }
+                runJs("window.__soundPicked && window.__soundPicked('" + key + "', " + json + ")");
+                return;
+            }
+            final Uri uri = data.getData();
+            new Thread(() -> {
+                String name = AlarmSound.saveSound(this, key, uri);
+                String json = "null";
+                try { if (name != null) json = new org.json.JSONObject().put("sound", "file").put("soundName", name).toString(); } catch (Exception ignored) {}
+                runJs("window.__soundPicked && window.__soundPicked('" + key + "', " + json + ")");
+            }).start();
+            return;
+        }
         if (requestCode == 51) {
             final String key = !photoKey.isEmpty() ? photoKey
                     : getSharedPreferences("timer", MODE_PRIVATE).getString("pickKey", "");
@@ -160,6 +183,28 @@ public class MainActivity extends Activity {
     }
 
     private String photoKey = "";
+
+    void pickTone(String key, String current) {
+        photoKey = key;
+        getSharedPreferences("timer", MODE_PRIVATE).edit().putString("pickKey", key).apply();
+        Intent i = new Intent(android.media.RingtoneManager.ACTION_RINGTONE_PICKER)
+                .putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_TYPE, android.media.RingtoneManager.TYPE_ALL)
+                .putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_TITLE, "Alarm sound")
+                .putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, false)
+                .putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false);
+        if (current != null && current.startsWith("content://"))
+            i.putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, Uri.parse(current));
+        try { startActivityForResult(i, 52); }
+        catch (Exception e) { runJs("window.__soundPicked && window.__soundPicked('" + key + "', null)"); }
+    }
+
+    void pickMusic(String key) {
+        photoKey = key;
+        getSharedPreferences("timer", MODE_PRIVATE).edit().putString("pickKey", key).apply();
+        Intent i = new Intent(Intent.ACTION_GET_CONTENT).setType("audio/*").addCategory(Intent.CATEGORY_OPENABLE);
+        try { startActivityForResult(Intent.createChooser(i, "Choose a song"), 53); }
+        catch (Exception e) { runJs("window.__soundPicked && window.__soundPicked('" + key + "', null)"); }
+    }
 
     void pickPhoto(String key) {
         photoKey = key;

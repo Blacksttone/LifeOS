@@ -318,6 +318,7 @@ li.done .title{color:var(--faint)}
 .monthnav button{border:0;background:var(--surface)}
 .toggle2{background:var(--surface);border:0}
 .optrow{display:flex;gap:6px;flex-wrap:wrap}
+input.range{width:100%;accent-color:#2563eb;margin-top:6px}
 .optrow button{border:1px solid var(--line);background:#fff;border-radius:99px;padding:7px 12px;font-size:13px;font-weight:500;color:var(--ink)}
 .optrow button[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:#fff}
 .swatches{display:flex;gap:10px;flex-wrap:wrap}
@@ -578,7 +579,7 @@ function syncReminders(){
   const list = byKind("reminder").map(([id,r]) => { const d = remDays(r);
     return {title:r.title, time:r.time, repeat: d ? "days" : r.repeat, days: d || [], date:r.date||"", dom:r.dom||1, enabled:r.enabled!==false,
       alarm: !!r.alarm, full: settings().remFull !== false || !!r.alarm, id, skip: remDoneToday(id, r) ? dayKey(state.now) : "",
-      msg: r.msg || "", anim: r.anim || "ring", theme: r.theme || "blue", photo: !!r.photo, key: id}; });
+      ...getStyle(id), key: id}; });
   try { bridge.setReminders(JSON.stringify(list)); } catch(e){}
 }
 /* ---------- location reminders (geofences) ---------- */
@@ -2570,8 +2571,18 @@ const THEMES = [["blue","#2563eb"],["purple","#7c3aed"],["green","#10b981"],["or
 const canStyle = () => !!(bridge && typeof bridge.previewAlarm === "function");
 function getStyle(key){
   const src = key==="timer" ? (settings().timerStyle || {}) : (state.items.get(key) || {});
-  return {msg: src.msg || "", anim: src.anim || "ring", theme: src.theme || "blue", photo: !!src.photo};
+  return {msg: src.msg || "", anim: src.anim || "ring", theme: src.theme || "blue", photo: !!src.photo,
+    sound: src.sound || "default", soundUri: src.soundUri || "", soundName: src.soundName || "",
+    vol: src.vol == null ? 80 : Number(src.vol), ramp: !!src.ramp, vib: src.vib || "normal"};
 }
+const VIBS = [["normal","Normal"],["pulse","Pulse"],["heartbeat","Heartbeat"],["wave","Wave"],["strong","Strong"],["sos","SOS"],["off","Off"]];
+const canSound = () => !!(bridge && typeof bridge.testAlarmSound === "function");
+function readStyleInputs(k){
+  const d = styleDraft(k), m = document.getElementById("st-msg-"+k), v = document.getElementById("st-vol-"+k), r = document.getElementById("st-ramp-"+k);
+  if (m) d.msg = m.value; if (v) d.vol = Number(v.value); if (r) d.ramp = r.checked; return d;
+}
+const STYLE_KEYS = ["msg","anim","theme","photo","sound","soundUri","soundName","vol","ramp","vib"];
+function soundLabel(d){ return d.sound==="none" ? "Silent (vibrate only)" : d.sound==="tone" ? (d.soundName || "Phone ringtone") : d.sound==="file" ? "🎵 " + (d.soundName || "My song") : "Default alarm sound"; }
 function setStyle(key, patch){
   if (key==="timer"){ saveSettings({timerStyle: {...getStyle("timer"), ...patch}}); render(); }
   else updateItem(key, patch);
@@ -2590,9 +2601,22 @@ function styleEditor(key){
     <div class="optrow">${ANIMS.map(([v,l]) => `<button type="button" data-act="st-anim" data-key="${key}" data-v="${v}" aria-pressed="${d.anim===v}">${l}</button>`).join("")}</div>
     <div class="flabel">Colour <span>${d.photo ? "Used when there's no photo" : ""}</span></div>
     <div class="swatches">${THEMES.map(([v,c]) => `<button type="button" data-act="st-theme" data-key="${key}" data-v="${v}" aria-pressed="${d.theme===v}" aria-label="${v}" style="background:${c}"></button>`).join("")}</div>
+    ${canSound() ? `<div class="flabel">Sound <span>${esc(soundLabel(d))}</span></div>
+    ${key!=="timer" && state.items.get(key) && !state.items.get(key).alarm ? `<div class="small muted">Sound &amp; vibration are used when this rings as an ⏰ alarm.</div>` : ""}
+    <div class="optrow">${[["default","🔔 Default"],["tone","🎶 Phone tones"],["music","🎵 My song"],["none","🔇 Silent"]].map(([v,l]) => `<button type="button" data-act="st-sound" data-key="${key}" data-v="${v}" aria-pressed="${(d.sound==="file" ? "music" : d.sound)===v}">${l}</button>`).join("")}</div>
+    ${d.sound!=="none" ? `<label class="flabel" for="st-vol-${key}">Volume <span id="st-volv-${key}">${d.vol}%</span><input type="range" class="range" id="st-vol-${key}" data-stvol="${key}" min="5" max="100" step="5" value="${d.vol}"></label>
+    <label class="row" style="gap:8px;font-size:14px"><input type="checkbox" id="st-ramp-${key}" ${d.ramp ? "checked" : ""}> Start soft, get louder (30 s)</label>` : ""}
+    <div class="flabel">Vibration</div>
+    <div class="optrow">${VIBS.map(([v,l]) => `<button type="button" data-act="st-vib" data-key="${key}" data-v="${v}" aria-pressed="${d.vib===v}">${l}</button>`).join("")}</div>
+    <div class="inline"><button type="button" class="btn ghost" data-act="st-test" data-key="${key}">▶ Test sound</button><button type="button" class="btn ghost" data-act="st-stop">■ Stop</button></div>` : ""}
     <div class="between"><button type="button" class="btn ghost" data-act="st-preview" data-key="${key}">👁 Preview</button><button type="button" class="btn" data-act="st-save" data-key="${key}">Save look</button></div>
   </div>`;
 }
+window.__soundPicked = (key, res) => {
+  if (!res){ toast("No sound chosen"); return; }
+  const d = styleDraft(key); readStyleInputs(key); Object.assign(d, res);
+  toast(res.sound==="none" ? "Silent" : "Sound: " + (res.soundName || "chosen") + " · tap Save look"); render();
+};
 window.__photoPicked = (key, ok) => {
   if (!ok){ toast("No photo chosen"); return; }
   styleDraft(key).photo = true;
@@ -2929,13 +2953,19 @@ document.addEventListener("click", e => {
     updateItem(id, {log});
   }
   if (act==="todo" && it) updateItem(id, {done:!it.done, doneAt: it.done ? null : Date.now()});
-  if (act==="st-anim" || act==="st-theme"){ const k = b.dataset.key, d = styleDraft(k); const m = document.getElementById("st-msg-"+k); if (m) d.msg = m.value; d[act==="st-anim" ? "anim" : "theme"] = b.dataset.v; render(); return; }
+  if (act==="st-anim" || act==="st-theme" || act==="st-vib"){ const k = b.dataset.key, d = readStyleInputs(k); d[act==="st-anim" ? "anim" : act==="st-vib" ? "vib" : "theme"] = b.dataset.v; render(); return; }
+  if (act==="st-sound"){ const k = b.dataset.key, d = readStyleInputs(k), v = b.dataset.v;
+    if (v==="tone"){ try { bridge.pickAlarmTone(k, d.soundUri || ""); } catch(_){} return; }
+    if (v==="music"){ try { bridge.pickAlarmMusic(k); } catch(_){} return; }
+    d.sound = v; render(); return; }
+  if (act==="st-test"){ const k = b.dataset.key, d = readStyleInputs(k); try { bridge.testAlarmSound(JSON.stringify({...d, key:k})); } catch(_){} toast("Playing for 8 seconds"); return; }
+  if (act==="st-stop"){ try { bridge.stopAlarmSound(); } catch(_){} return; }
   if (act==="st-photo"){ try { bridge.pickAlarmPhoto(b.dataset.key); } catch(_){} return; }
   if (act==="st-photo-del"){ const k = b.dataset.key; try { bridge.removeAlarmPhoto(k); } catch(_){} styleDraft(k).photo = false; setStyle(k, {photo:false}); toast("Photo removed"); return; }
   if (act==="st-preview" || act==="st-save"){
-    const k = b.dataset.key, d = styleDraft(k), m = document.getElementById("st-msg-"+k); if (m) d.msg = m.value.trim();
+    const k = b.dataset.key, d = readStyleInputs(k); d.msg = (d.msg || "").trim(); try { bridge.stopAlarmSound && bridge.stopAlarmSound(); } catch(_){}
     if (act==="st-preview"){ const r = state.items.get(k) || {}; try { bridge.previewAlarm(k==="timer" ? "⌛ " + ((timerGet()||{}).label || "Timer") : (r.title || "Alarm"), k==="timer" ? "Timer" : (r.time || ""), JSON.stringify({...d, key:k})); } catch(_){} return; }
-    setStyle(k, {msg:d.msg, anim:d.anim, theme:d.theme, photo:d.photo}); state.styleDraft[k] = null; if (k!=="timer") state.remStyle = null; toast("Alarm look saved"); render(); return;
+    setStyle(k, Object.fromEntries(STYLE_KEYS.map(x => [x, d[x]]))); state.styleDraft[k] = null; if (k!=="timer") state.remStyle = null; toast("Alarm look saved"); render(); return;
   }
   if (act==="rem-style"){ state.remStyle = state.remStyle===id ? null : id; if (state.styleDraft) state.styleDraft[id] = null; render(); return; }
   if (act==="tm-preset"){ const lb = valOf("tm-label").trim(); timerStart(Number(b.dataset.s), lb); return; }
@@ -3100,6 +3130,7 @@ function addReminder(r){
 }
 
 document.addEventListener("input", e => {
+  if (e.target && e.target.dataset && e.target.dataset.stvol){ const s = document.getElementById("st-volv-"+e.target.dataset.stvol); if (s) s.textContent = e.target.value + "%"; }
   const tp = e.target.dataset && e.target.dataset.tp;
   if (tp==="note" || tp==="title"){ const el = document.getElementById("tp-saved"); if (el) el.textContent = "Saving…"; clearTimeout(tpTimer); const v = e.target.value; tpTimer = setTimeout(() => tpSave(tp, v), 500); return; }
   const sp = e.target.dataset && e.target.dataset.sd;

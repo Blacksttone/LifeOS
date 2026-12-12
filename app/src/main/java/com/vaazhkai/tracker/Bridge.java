@@ -218,6 +218,26 @@ public class Bridge {
     }
 
     @JavascriptInterface
+    public void pickAlarmTone(String key, String current) {
+        if (!AlarmStyle.validKey(key)) return;
+        activity.runOnUiThread(() -> activity.pickTone(key, current));
+    }
+
+    @JavascriptInterface
+    public void pickAlarmMusic(String key) {
+        if (!AlarmStyle.validKey(key)) return;
+        activity.runOnUiThread(() -> activity.pickMusic(key));
+    }
+
+    @JavascriptInterface
+    public void testAlarmSound(String cfg) {
+        try { AlarmSound.start(activity, new org.json.JSONObject(cfg), false); } catch (Exception ignored) {}
+    }
+
+    @JavascriptInterface
+    public void stopAlarmSound() { AlarmSound.stop(); }
+
+    @JavascriptInterface
     public String alarmPhotoThumb(String key) { return AlarmStyle.thumb(activity, key); }
 
     @JavascriptInterface

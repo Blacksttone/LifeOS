@@ -26,6 +26,7 @@ public class AlarmActivity extends Activity {
     private int idx;
     private String title, time, rid;
     private boolean insistent, preview, hasPhoto;
+    private org.json.JSONObject cfgUsed = new org.json.JSONObject();
     private String msg = "", anim = "ring", theme = "blue", photoKey = "";
 
     @Override
@@ -40,6 +41,7 @@ public class AlarmActivity extends Activity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         read(getIntent());
         build();
+        if (preview) AlarmSound.start(this, cfgUsed, true);   // hear the chosen sound too
     }
 
     @Override
@@ -69,6 +71,7 @@ public class AlarmActivity extends Activity {
             String raw = i.getStringExtra("cfg");
             cfg = raw != null ? new org.json.JSONObject(raw) : AlarmStyle.config(this, rid);
         } catch (Exception e) { cfg = new org.json.JSONObject(); }
+        cfgUsed = cfg;
         msg = cfg.optString("msg", "");
         anim = cfg.optString("anim", "ring");
         theme = cfg.optString("theme", "blue");
@@ -130,6 +133,7 @@ public class AlarmActivity extends Activity {
     protected void onDestroy() {
         for (android.animation.Animator a : running) a.cancel();
         running.clear();
+        if (preview) AlarmSound.stop();
         super.onDestroy();
     }
 

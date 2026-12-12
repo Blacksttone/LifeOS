@@ -24,6 +24,8 @@ import org.json.JSONArray;
 final class Alarms {
     static final String ALARM_CHANNEL = "alarms2";
     static final String FULL_CHANNEL = "reminders_full";
+    /** Alarms ring through AlarmService (own sound and vibration), so this channel is silent. */
+    static final String SILENT_CHANNEL = "alarms_custom";
     static final int SNOOZE_MIN = 10;
     private static final String PREFS = "alarm_done";
 
@@ -54,6 +56,15 @@ final class Alarms {
             ch.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
             nm.createNotificationChannel(ch);
         }
+        if (nm.getNotificationChannel(SILENT_CHANNEL) == null) {
+            NotificationChannel ch = new NotificationChannel(SILENT_CHANNEL, "Alarms (custom sound)", NotificationManager.IMPORTANCE_HIGH);
+            ch.setDescription("Alarms; the sound and vibration you choose in LifeOS play separately");
+            ch.setSound(null, null);
+            ch.enableVibration(false);
+            ch.setBypassDnd(true);
+            ch.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+            nm.createNotificationChannel(ch);
+        }
     }
 
     static Intent extras(Intent i, int idx, String title, String time, boolean insistent, String rid) {
@@ -65,6 +76,30 @@ final class Alarms {
         NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm == null) return;
         ensureChannels(nm);
+        if (insistent) {
+            try {
+                c.startForegroundService(extras(new Intent(c, AlarmService.class), idx, title, time, true, rid));
+                return;
+            } catch (Exception e) { /* fall back to the channel sound below */ }
+            ringLegacy(c, idx, title, time, rid);
+            return;
+        }
+        nm.notify(notifId(idx), build(c, idx, title, time, false, rid, FULL_CHANNEL));
+    }
+
+    /** The old way: the notification channel rings and vibrates until handled. */
+    static void ringLegacy(Context c, int idx, String title, String time, String rid) {
+        NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm == null) return;
+        ensureChannels(nm);
+        Notification n = build(c, idx, title, time, true, rid, ALARM_CHANNEL);
+        n.flags |= Notification.FLAG_INSISTENT;
+        nm.notify(notifId(idx), n);
+    }
+
+    static Notification build(Context c, int idx, String title, String time, boolean insistent, String rid, String channel) {
+        NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm != null) ensureChannels(nm);
 
         Intent full = extras(new Intent(c, AlarmActivity.class), idx, title, time, insistent, rid)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_USER_ACTION);
@@ -81,7 +116,7 @@ final class Alarms {
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         Icon icon = Icon.createWithResource(c, R.drawable.ic_notify);
 
-        Notification n = new Notification.Builder(c, insistent ? ALARM_CHANNEL : FULL_CHANNEL)
+        Notification n = new Notification.Builder(c, channel)
                 .setSmallIcon(R.drawable.ic_notify)
                 .setContentTitle(title)
                 .setContentText((insistent ? "Alarm · " : "Reminder · ") + (time == null ? "" : time))
@@ -95,11 +130,14 @@ final class Alarms {
                 .addAction(new Notification.Action.Builder(icon, "Snooze " + SNOOZE_MIN + " min", snooze).build())
                 .addAction(new Notification.Action.Builder(icon, "Tomorrow", tomorrow).build())
                 .build();
-        if (insistent) n.flags |= Notification.FLAG_INSISTENT;   // keep ringing until handled
-        nm.notify(notifId(idx), n);
+        return n;
     }
 
     static void stop(Context c, int idx) {
+        if (AlarmService.currentIdx == idx) {
+            try { c.stopService(new Intent(c, AlarmService.class)); } catch (Exception ignored) {}
+            AlarmSound.stop();
+        }
         NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm != null) nm.cancel(notifId(idx));
     }
