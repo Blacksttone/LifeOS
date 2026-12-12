@@ -237,6 +237,18 @@ public class Bridge {
     @JavascriptInterface
     public void stopAlarmSound() { AlarmSound.stop(); }
 
+    /** What the alarm screen will actually use for this alarm (for the check line in Customise). */
+    @JavascriptInterface
+    public String alarmStyleInfo(String key) {
+        try {
+            org.json.JSONObject c = AlarmStyle.config(activity, key);
+            return new org.json.JSONObject().put("found", c.length() > 0)
+                    .put("photo", AlarmStyle.validKey(key) && AlarmStyle.photoFile(activity, key).exists())
+                    .put("msg", c.optString("msg", "")).put("theme", c.optString("theme", ""))
+                    .put("sound", c.optString("sound", "")).put("alarm", c.optBoolean("alarm", "timer".equals(key))).toString();
+        } catch (Exception e) { return "{}"; }
+    }
+
     @JavascriptInterface
     public String alarmPhotoThumb(String key) { return AlarmStyle.thumb(activity, key); }
 

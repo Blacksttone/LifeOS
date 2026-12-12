@@ -2582,6 +2582,14 @@ function readStyleInputs(k){
   if (m) d.msg = m.value; if (v) d.vol = Number(v.value); if (r) d.ramp = r.checked; return d;
 }
 const STYLE_KEYS = ["msg","anim","theme","photo","sound","soundUri","soundName","vol","ramp","vib"];
+function styleCheck(key){
+  if (!bridge || typeof bridge.alarmStyleInfo !== "function") return "";
+  let i = {}; try { i = JSON.parse(bridge.alarmStyleInfo(key) || "{}"); } catch(e){}
+  const s = getStyle(key), ok = x => x ? "✓" : "✗";
+  if (key!=="timer" && !i.found) return `<div class="notice"><span class="small">⚠️ The phone's alarm list doesn't have this alarm yet. Tap <b>Save look</b>.</span></div>`;
+  const same = key==="timer" || ((i.msg||"")===s.msg && (i.theme||"blue")===s.theme && (i.sound||"default")===s.sound);
+  return `<div class="small muted">On the alarm screen now: photo ${ok(i.photo)} · look ${same ? "saved ✓" : "not saved yet — tap Save look"}${key!=="timer" && !i.alarm ? " · ⚠️ set to 🔔 notification, not ⏰ alarm" : ""}</div>`;
+}
 function soundLabel(d){ return d.sound==="none" ? "Silent (vibrate only)" : d.sound==="tone" ? (d.soundName || "Phone ringtone") : d.sound==="file" ? "🎵 " + (d.soundName || "My song") : "Default alarm sound"; }
 function setStyle(key, patch){
   if (key==="timer"){ saveSettings({timerStyle: {...getStyle("timer"), ...patch}}); render(); }
@@ -2609,6 +2617,7 @@ function styleEditor(key){
     <div class="flabel">Vibration</div>
     <div class="optrow">${VIBS.map(([v,l]) => `<button type="button" data-act="st-vib" data-key="${key}" data-v="${v}" aria-pressed="${d.vib===v}">${l}</button>`).join("")}</div>
     <div class="inline"><button type="button" class="btn ghost" data-act="st-test" data-key="${key}">▶ Test sound</button><button type="button" class="btn ghost" data-act="st-stop">■ Stop</button></div>` : ""}
+    ${styleCheck(key)}
     <div class="between"><button type="button" class="btn ghost" data-act="st-preview" data-key="${key}">👁 Preview</button><button type="button" class="btn" data-act="st-save" data-key="${key}">Save look</button></div>
   </div>`;
 }
