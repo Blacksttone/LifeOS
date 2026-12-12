@@ -2582,13 +2582,18 @@ function readStyleInputs(k){
   if (m) d.msg = m.value; if (v) d.vol = Number(v.value); if (r) d.ramp = r.checked; return d;
 }
 const STYLE_KEYS = ["msg","anim","theme","photo","sound","soundUri","soundName","vol","ramp","vib"];
+/* Every change is saved straight away (and sent to the phone's alarm list). */
+function persistStyle(k){ const d = readStyleInputs(k); d.msg = (d.msg || "").trim(); setStyle(k, Object.fromEntries(STYLE_KEYS.map(x => [x, d[x]]))); if (k!=="timer") render(); }
+let styleTimer = null;
 function styleCheck(key){
   if (!bridge || typeof bridge.alarmStyleInfo !== "function") return "";
   let i = {}; try { i = JSON.parse(bridge.alarmStyleInfo(key) || "{}"); } catch(e){}
   const s = getStyle(key), ok = x => x ? "✓" : "✗";
-  if (key!=="timer" && !i.found) return `<div class="notice"><span class="small">⚠️ The phone's alarm list doesn't have this alarm yet. Tap <b>Save look</b>.</span></div>`;
+  const L = i.last || {};
+  const lastLine = L.at ? `<div class="small muted">Last alarm rang ${new Date(L.at).toLocaleString()}: id ${esc(String(L.rid||"–")).slice(0,6)}… · found ${ok(L.found)} · photo ${ok(L.photo)} · sound ${esc(L.sound||"–")} · player ${i.serviceAt && Math.abs(i.serviceAt - L.at) < 120000 ? "✓" : "✗"} · ${L.list} alarms</div>` : "";
+  if (key!=="timer" && !i.found) return `<div class="notice"><span class="small">⚠️ The phone's alarm list doesn't have this alarm yet. Change anything here to save it.</span></div>${lastLine}`;
   const same = key==="timer" || ((i.msg||"")===s.msg && (i.theme||"blue")===s.theme && (i.sound||"default")===s.sound);
-  return `<div class="small muted">On the alarm screen now: photo ${ok(i.photo)} · look ${same ? "saved ✓" : "not saved yet — tap Save look"}${key!=="timer" && !i.alarm ? " · ⚠️ set to 🔔 notification, not ⏰ alarm" : ""}</div>`;
+  return `<div class="small muted">On the alarm screen now: photo ${ok(i.photo)} · look ${same ? "saved ✓" : "not saved yet"}${key!=="timer" && !i.alarm ? " · ⚠️ set to 🔔 notification, not ⏰ alarm" : ""} · id ${esc(key.slice(0,6))}…</div>${lastLine}`;
 }
 function soundLabel(d){ return d.sound==="none" ? "Silent (vibrate only)" : d.sound==="tone" ? (d.soundName || "Phone ringtone") : d.sound==="file" ? "🎵 " + (d.soundName || "My song") : "Default alarm sound"; }
 function setStyle(key, patch){
@@ -2618,13 +2623,13 @@ function styleEditor(key){
     <div class="optrow">${VIBS.map(([v,l]) => `<button type="button" data-act="st-vib" data-key="${key}" data-v="${v}" aria-pressed="${d.vib===v}">${l}</button>`).join("")}</div>
     <div class="inline"><button type="button" class="btn ghost" data-act="st-test" data-key="${key}">▶ Test sound</button><button type="button" class="btn ghost" data-act="st-stop">■ Stop</button></div>` : ""}
     ${styleCheck(key)}
-    <div class="between"><button type="button" class="btn ghost" data-act="st-preview" data-key="${key}">👁 Preview</button><button type="button" class="btn" data-act="st-save" data-key="${key}">Save look</button></div>
+    <div class="between"><button type="button" class="btn ghost" data-act="st-preview" data-key="${key}">👁 Preview</button><button type="button" class="btn" data-act="st-save" data-key="${key}">Done</button></div>
   </div>`;
 }
 window.__soundPicked = (key, res) => {
   if (!res){ toast("No sound chosen"); return; }
   const d = styleDraft(key); readStyleInputs(key); Object.assign(d, res);
-  toast(res.sound==="none" ? "Silent" : "Sound: " + (res.soundName || "chosen") + " · tap Save look"); render();
+  toast(res.sound==="none" ? "Silent" : "Sound saved: " + (res.soundName || "chosen")); persistStyle(key);
 };
 window.__photoPicked = (key, ok) => {
   if (!ok){ toast("No photo chosen"); return; }
@@ -2962,11 +2967,11 @@ document.addEventListener("click", e => {
     updateItem(id, {log});
   }
   if (act==="todo" && it) updateItem(id, {done:!it.done, doneAt: it.done ? null : Date.now()});
-  if (act==="st-anim" || act==="st-theme" || act==="st-vib"){ const k = b.dataset.key, d = readStyleInputs(k); d[act==="st-anim" ? "anim" : act==="st-vib" ? "vib" : "theme"] = b.dataset.v; render(); return; }
+  if (act==="st-anim" || act==="st-theme" || act==="st-vib"){ const k = b.dataset.key, d = readStyleInputs(k); d[act==="st-anim" ? "anim" : act==="st-vib" ? "vib" : "theme"] = b.dataset.v; persistStyle(k); return; }
   if (act==="st-sound"){ const k = b.dataset.key, d = readStyleInputs(k), v = b.dataset.v;
     if (v==="tone"){ try { bridge.pickAlarmTone(k, d.soundUri || ""); } catch(_){} return; }
     if (v==="music"){ try { bridge.pickAlarmMusic(k); } catch(_){} return; }
-    d.sound = v; render(); return; }
+    d.sound = v; persistStyle(k); return; }
   if (act==="st-test"){ const k = b.dataset.key, d = readStyleInputs(k); try { bridge.testAlarmSound(JSON.stringify({...d, key:k})); } catch(_){} toast("Playing for 8 seconds"); return; }
   if (act==="st-stop"){ try { bridge.stopAlarmSound(); } catch(_){} return; }
   if (act==="st-photo"){ try { bridge.pickAlarmPhoto(b.dataset.key); } catch(_){} return; }
@@ -2974,7 +2979,7 @@ document.addEventListener("click", e => {
   if (act==="st-preview" || act==="st-save"){
     const k = b.dataset.key, d = readStyleInputs(k); d.msg = (d.msg || "").trim(); try { bridge.stopAlarmSound && bridge.stopAlarmSound(); } catch(_){}
     if (act==="st-preview"){ const r = state.items.get(k) || {}; try { bridge.previewAlarm(k==="timer" ? "⌛ " + ((timerGet()||{}).label || "Timer") : (r.title || "Alarm"), k==="timer" ? "Timer" : (r.time || ""), JSON.stringify({...d, key:k})); } catch(_){} return; }
-    setStyle(k, Object.fromEntries(STYLE_KEYS.map(x => [x, d[x]]))); state.styleDraft[k] = null; if (k!=="timer") state.remStyle = null; toast("Alarm look saved"); render(); return;
+    setStyle(k, Object.fromEntries(STYLE_KEYS.map(x => [x, d[x]]))); state.styleDraft[k] = null; if (k!=="timer") state.remStyle = null; toast("Saved ✓"); render(); return;
   }
   if (act==="rem-style"){ state.remStyle = state.remStyle===id ? null : id; if (state.styleDraft) state.styleDraft[id] = null; render(); return; }
   if (act==="tm-preset"){ const lb = valOf("tm-label").trim(); timerStart(Number(b.dataset.s), lb); return; }
@@ -3139,6 +3144,7 @@ function addReminder(r){
 }
 
 document.addEventListener("input", e => {
+  if (e.target && e.target.dataset && e.target.dataset.st){ const k = e.target.dataset.st; styleDraft(k).msg = e.target.value; clearTimeout(styleTimer); styleTimer = setTimeout(() => { const d = styleDraft(k); setStyle(k, Object.fromEntries(STYLE_KEYS.map(x => [x, x==="msg" ? d.msg.trim() : d[x]]))); }, 800); }
   if (e.target && e.target.dataset && e.target.dataset.stvol){ const s = document.getElementById("st-volv-"+e.target.dataset.stvol); if (s) s.textContent = e.target.value + "%"; }
   const tp = e.target.dataset && e.target.dataset.tp;
   if (tp==="note" || tp==="title"){ const el = document.getElementById("tp-saved"); if (el) el.textContent = "Saving…"; clearTimeout(tpTimer); const v = e.target.value; tpTimer = setTimeout(() => tpSave(tp, v), 500); return; }
@@ -3153,6 +3159,10 @@ document.addEventListener("input", e => {
 });
 document.addEventListener("input", () => saveDraft());
 document.addEventListener("change", () => saveDraft());
+document.addEventListener("change", e => {
+  const t = e.target; if (!t || !t.id) return;
+  const m = /^st-(vol|ramp)-(.+)$/.exec(t.id); if (m) persistStyle(m[2]);
+});
 document.addEventListener("click", () => setTimeout(saveDraft, 0));
 /* Leaving the app (home button, another app): save everything now. */
 function saveAllNow(){

@@ -19,6 +19,7 @@ public class AlarmService extends Service {
     public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent == null) { stopSelf(); return START_NOT_STICKY; }
         int idx = intent.getIntExtra("idx", 0);
+        AlarmStyle.markService(this);
         String title = intent.getStringExtra("title"), time = intent.getStringExtra("time"), rid = intent.getStringExtra("rid");
         Notification n = Alarms.build(this, idx, title, time, true, rid, Alarms.SILENT_CHANNEL);
         try {
@@ -30,7 +31,7 @@ public class AlarmService extends Service {
             return START_NOT_STICKY;
         }
         currentIdx = idx;
-        AlarmSound.start(this, AlarmStyle.config(this, rid), true);
+        AlarmSound.start(this, AlarmStyle.config(this, rid, idx, title, time), true);
         h.removeCallbacksAndMessages(null);
         h.postDelayed(() -> {   // stop ringing after 10 minutes; the notification stays
             AlarmSound.stop();

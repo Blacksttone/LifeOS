@@ -69,7 +69,7 @@ public class AlarmActivity extends Activity {
         org.json.JSONObject cfg;
         try {
             String raw = i.getStringExtra("cfg");
-            cfg = raw != null ? new org.json.JSONObject(raw) : AlarmStyle.config(this, rid);
+            cfg = raw != null ? new org.json.JSONObject(raw) : AlarmStyle.config(this, rid, idx, title, time);
         } catch (Exception e) { cfg = new org.json.JSONObject(); }
         cfgUsed = cfg;
         msg = cfg.optString("msg", "");
@@ -80,6 +80,7 @@ public class AlarmActivity extends Activity {
             if (o != null) rid = o.optString("id", "");
         }
         photoKey = cfg.optString("key", "");
+        if (photoKey.isEmpty()) photoKey = cfg.optString("id", "");
         if (photoKey.isEmpty() && rid != null) photoKey = rid;
         if (msg.isEmpty() && !preview && cfg.length() == 0) {
             org.json.JSONObject saved = AlarmStyle.config(this, rid);
@@ -87,6 +88,8 @@ public class AlarmActivity extends Activity {
         }
         // A saved photo file is the source of truth; removing a photo deletes it.
         hasPhoto = AlarmStyle.validKey(photoKey) && AlarmStyle.photoFile(this, photoKey).exists();
+        if (!hasPhoto && rid != null && !rid.equals(photoKey) && AlarmStyle.validKey(rid) && AlarmStyle.photoFile(this, rid).exists()) { photoKey = rid; hasPhoto = true; }
+        if (!preview) AlarmStyle.noteRing(this, rid, idx, cfg, photoKey, hasPhoto);
     }
 
     private int dp(float v) {

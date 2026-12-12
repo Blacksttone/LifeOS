@@ -245,7 +245,9 @@ public class Bridge {
             return new org.json.JSONObject().put("found", c.length() > 0)
                     .put("photo", AlarmStyle.validKey(key) && AlarmStyle.photoFile(activity, key).exists())
                     .put("msg", c.optString("msg", "")).put("theme", c.optString("theme", ""))
-                    .put("sound", c.optString("sound", "")).put("alarm", c.optBoolean("alarm", "timer".equals(key))).toString();
+                    .put("sound", c.optString("sound", "")).put("alarm", c.optBoolean("alarm", "timer".equals(key)))
+                    .put("last", new org.json.JSONObject(AlarmStyle.lastRing(activity)))
+                    .put("serviceAt", activity.getSharedPreferences("timer", android.content.Context.MODE_PRIVATE).getLong("serviceAt", 0)).toString();
         } catch (Exception e) { return "{}"; }
     }
 

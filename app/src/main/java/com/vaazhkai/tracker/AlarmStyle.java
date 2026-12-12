@@ -81,17 +81,42 @@ final class AlarmStyle {
     private static SharedPreferences timerPrefs(Context c) { return c.getApplicationContext().getSharedPreferences("timer", Context.MODE_PRIVATE); }
 
     /** The look for an alarm: from the timer settings or the saved reminder list. */
-    static JSONObject config(Context c, String rid) {
+    static JSONObject config(Context c, String rid) { return config(c, rid, -1, null, null); }
+
+    /** Find the alarm by id, then by its position, then by title and time. */
+    static JSONObject config(Context c, String rid, int idx, String title, String time) {
         try {
             if ("timer".equals(rid)) return new JSONObject(timerPrefs(c).getString("cfg", "{}"));
             JSONArray a = ReminderScheduler.load(c);
-            for (int i = 0; i < a.length(); i++) {
-                JSONObject o = a.optJSONObject(i);
-                if (o != null && rid != null && rid.equals(o.optString("id"))) return o;
-            }
+            if (rid != null && !rid.isEmpty())
+                for (int i = 0; i < a.length(); i++) {
+                    JSONObject o = a.optJSONObject(i);
+                    if (o != null && rid.equals(o.optString("id"))) return o;
+                }
+            JSONObject byIdx = idx >= 0 ? a.optJSONObject(idx) : null;
+            if (byIdx != null && (title == null || title.equals(byIdx.optString("title")))) return byIdx;
+            if (title != null)
+                for (int i = 0; i < a.length(); i++) {
+                    JSONObject o = a.optJSONObject(i);
+                    if (o != null && title.equals(o.optString("title")) && (time == null || time.equals(o.optString("time")))) return o;
+                }
         } catch (Exception ignored) {}
         return new JSONObject();
     }
+
+    /** Remember what the last real alarm used, so the app can show it in Customise. */
+    static void noteRing(Context c, String rid, int idx, JSONObject cfg, String photoKey, boolean photo) {
+        try {
+            JSONObject o = new JSONObject().put("rid", rid == null ? "" : rid).put("idx", idx).put("found", cfg.length() > 0)
+                    .put("key", photoKey).put("photo", photo).put("sound", cfg.optString("sound", "")).put("vib", cfg.optString("vib", ""))
+                    .put("at", System.currentTimeMillis()).put("list", ReminderScheduler.load(c).length());
+            timerPrefs(c).edit().putString("lastRing", o.toString()).apply();
+        } catch (Exception ignored) {}
+    }
+
+    static void markService(Context c) { timerPrefs(c).edit().putLong("serviceAt", System.currentTimeMillis()).apply(); }
+
+    static String lastRing(Context c) { return timerPrefs(c).getString("lastRing", "{}"); }
 
     private static PendingIntent timerIntent(Context c, String label) {
         Intent i = Alarms.extras(new Intent(c, ReminderReceiver.class).setAction("com.vaazhkai.tracker.TIMER"),
