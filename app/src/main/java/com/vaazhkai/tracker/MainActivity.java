@@ -146,7 +146,8 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         if (requestCode == 51) {
-            final String key = photoKey;
+            final String key = !photoKey.isEmpty() ? photoKey
+                    : getSharedPreferences("timer", MODE_PRIVATE).getString("pickKey", "");
             final Uri uri = resultCode == RESULT_OK && data != null ? data.getData() : null;
             if (uri == null) { runJs("window.__photoPicked && window.__photoPicked('" + key + "', false)"); return; }
             new Thread(() -> {
@@ -162,6 +163,7 @@ public class MainActivity extends Activity {
 
     void pickPhoto(String key) {
         photoKey = key;
+        getSharedPreferences("timer", MODE_PRIVATE).edit().putString("pickKey", key).apply();
         Intent i = new Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE);
         try { startActivityForResult(Intent.createChooser(i, "Choose a photo"), 51); }
         catch (Exception e) { runJs("window.__photoPicked && window.__photoPicked('" + key + "', false)"); }

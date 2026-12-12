@@ -2579,7 +2579,8 @@ function setStyle(key, patch){
 function styleDraft(key){ state.styleDraft = state.styleDraft || {}; if (!state.styleDraft[key]) state.styleDraft[key] = getStyle(key); return state.styleDraft[key]; }
 function styleEditor(key){
   const d = styleDraft(key);
-  let thumb = ""; if (d.photo){ try { thumb = bridge.alarmPhotoThumb(key) || ""; } catch(e){} }
+  let thumb = ""; try { thumb = (bridge && bridge.alarmPhotoThumb && bridge.alarmPhotoThumb(key)) || ""; } catch(e){}
+  if (thumb && !d.photo){ d.photo = true; if (!getStyle(key).photo) setTimeout(() => setStyle(key, {photo:true}), 0); }
   return `<div class="stack styled">
     <label class="flabel" for="st-msg-${key}">Message on the full screen<textarea class="field" id="st-msg-${key}" data-st="${key}" maxlength="300" style="min-height:64px" placeholder="e.g. Time to drink water 💧 You've got this!">${esc(d.msg)}</textarea></label>
     <div class="flabel">Photo <span>Shown behind the alarm</span></div>

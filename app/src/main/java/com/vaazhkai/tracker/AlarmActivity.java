@@ -72,8 +72,18 @@ public class AlarmActivity extends Activity {
         msg = cfg.optString("msg", "");
         anim = cfg.optString("anim", "ring");
         theme = cfg.optString("theme", "blue");
-        photoKey = cfg.optString("key", rid == null ? "" : rid);
-        hasPhoto = cfg.optBoolean("photo", false);
+        if ((rid == null || rid.isEmpty()) && !preview) {
+            org.json.JSONObject o = ReminderScheduler.load(this).optJSONObject(idx);
+            if (o != null) rid = o.optString("id", "");
+        }
+        photoKey = cfg.optString("key", "");
+        if (photoKey.isEmpty() && rid != null) photoKey = rid;
+        if (msg.isEmpty() && !preview && cfg.length() == 0) {
+            org.json.JSONObject saved = AlarmStyle.config(this, rid);
+            msg = saved.optString("msg", ""); anim = saved.optString("anim", anim); theme = saved.optString("theme", theme);
+        }
+        // A saved photo file is the source of truth; removing a photo deletes it.
+        hasPhoto = AlarmStyle.validKey(photoKey) && AlarmStyle.photoFile(this, photoKey).exists();
     }
 
     private int dp(float v) {
